@@ -16,7 +16,7 @@ export function screenToTerminal(s: PaneScreen): string {
   return "\x1b[0m\x1b[2J\x1b[H" + body + "\x1b[0m" + `\x1b[${s.cursor_y + 1};${s.cursor_x + 1}H`;
 }
 
-export function TermView({ client, pane, fit, onClosed, onLeave }: { client: AtlasClient; pane: string; fit: boolean; onClosed: () => void; onLeave: () => void }) {
+export function TermView({ client, pane, fit, onClosed, onLeave, focusTick }: { client: AtlasClient; pane: string; fit: boolean; onClosed: () => void; onLeave: () => void; focusTick: number }) {
   const wrap = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const sizeRef = useRef<{ cols: number; rows: number } | null>(null);
@@ -134,6 +134,9 @@ export function TermView({ client, pane, fit, onClosed, onLeave }: { client: Atl
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, pane]);
+
+  // ⏎ on the session already shown: jump into it (VW-3).
+  useEffect(() => { termRef.current?.focus(); }, [focusTick]);
 
   useEffect(() => {
     const term = termRef.current;

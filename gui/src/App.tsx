@@ -115,7 +115,12 @@ export function App() {
   const refresh = () => { if (client) refetch(client); };
 
   // ---- viewing ----
-  const showPane = (pane: string, label: string, key: string) => setView({ mode: "term", pane, label, key });
+  // Every ⏎ on a session moves focus into its terminal, also when it's already shown (VW-3).
+  const [focusTick, setFocusTick] = useState(0);
+  const showPane = (pane: string, label: string, key: string) => {
+    setView({ mode: "term", pane, label, key });
+    setFocusTick((n) => n + 1);
+  };
   const showSession = (s: { id: string; pane: string | null; background: boolean; harness: string; title: string }, key: string) => {
     if (s.pane) showPane(s.pane, s.title || s.id, key);
     else setView({ mode: "text", key, title: s.title || s.id, text: s.background
@@ -326,7 +331,7 @@ export function App() {
       <div className="main">
         <MainPane view={view} client={client} fit={fit} setFit={setFit} notesTick={notesTick} say={say}
           close={() => { setView({ mode: "none" }); treeRef.current?.focus(); }}
-          leave={() => treeRef.current?.focus()} />
+          leave={() => treeRef.current?.focus()} focusTick={focusTick} />
       </div>
       {menu && rows[menu.row] && <ContextMenu x={menu.x} y={menu.y} items={actionsFor(rows[menu.row])} onPick={(id) => void act(id, rows[menu.row])} onClose={() => setMenu(null)} />}
       {dialog?.t === "prompt" && <PromptDialog {...dialog} onClose={closeDialog} />}
@@ -339,7 +344,7 @@ export function App() {
   );
 }
 
-function MainPane(p: { view: View; client: AtlasClient | null; fit: boolean; setFit: (f: boolean) => void; notesTick: number; say: (k: "info" | "warn", t: string) => void; close: () => void; leave: () => void }) {
+function MainPane(p: { view: View; client: AtlasClient | null; fit: boolean; setFit: (f: boolean) => void; notesTick: number; say: (k: "info" | "warn", t: string) => void; close: () => void; leave: () => void; focusTick: number }) {
   const v = p.view;
   if (v.mode === "none" || !p.client) {
     return <div className="placeholder"><div><div className="big">atlas</div>⏎ on a session shows it here. ⏎ on a worktree opens its review.</div></div>;
@@ -363,7 +368,7 @@ function MainPane(p: { view: View; client: AtlasClient | null; fit: boolean; set
           <span className="subtle" title="Back to the sidebar">⌃q sidebar</span>
           <label className="subtle" title="Resize the pane to this window instead of scaling the font"><input type="checkbox" checked={p.fit} onChange={(e) => p.setFit(e.target.checked)} /> fit pane to window</label>
         </div></div>
-      <TermView key={v.pane} client={p.client} pane={v.pane} fit={p.fit} onClosed={() => {}} onLeave={p.leave} />
+      <TermView key={v.pane} client={p.client} pane={v.pane} fit={p.fit} onClosed={() => {}} onLeave={p.leave} focusTick={p.focusTick} />
     </>
   );
 }

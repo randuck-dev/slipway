@@ -75,7 +75,7 @@ kbd{font-family:var(--mono);font-size:10.5px;color:var(--subtle);background:var(
 .tab span.l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tab .x{color:var(--muted);margin-left:2px}.tab .x:hover{color:var(--love)}
 .tab:hover:not(.on){background:var(--hl-low)}
 .shead{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--hl-low)}
-.shead h2{margin:0;font-size:15px}.shead .meta{display:flex;gap:8px;align-items:center;color:var(--subtle);font-size:12px}
+.shead{white-space:nowrap}.shead .meta{flex-wrap:nowrap}.shead h2{margin:0;font-size:15px}.shead .meta{display:flex;gap:8px;align-items:center;color:var(--subtle);font-size:12px}
 .btn{padding:5px 11px;border-radius:7px;background:var(--overlay);border:1px solid var(--hl-med);font-size:12px;display:inline-flex;gap:6px;align-items:center}
 .btn:hover{border-color:var(--iris)}.btn.pri{background:var(--iris);color:var(--base);border-color:var(--iris);font-weight:600}
 .btn.warn:hover{border-color:var(--love);color:var(--love)}
@@ -119,8 +119,7 @@ th{position:sticky;top:0;background:var(--base);text-align:left;font-weight:600;
 th:hover{color:var(--text)}th.sorted{color:var(--iris)}
 td{padding:7px 10px;border-bottom:1px solid var(--hl-low);white-space:nowrap}
 tr.r:hover td{background:var(--surface)}tr.r{cursor:pointer}
-td.state{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--hl-low)}
-td.state .dot{margin:0}
+td.state .dot{margin:0 8px 0 0;display:inline-block;vertical-align:middle}
 /* palette, toast, peek */
 .scrim{position:fixed;inset:0;background:rgba(25,23,36,.6);display:none;place-items:start center;padding-top:12vh;z-index:50}
 .scrim.on{display:grid}
@@ -248,7 +247,7 @@ function renderMain() {
   let h = '<div class="tabs">' + st.open.map((id) => { const o = byId(id); return '<div class="tab s-' + o.state + (id === st.sel ? " on" : "") + '" data-tab="' + id + '"><span class="dot"></span><span class="l">' + esc(o.name) + '</span><span class="x" data-close="' + id + '">×</span></div>'; }).join("") + '<span class="sp"></span><button class="ghost" id="tsplit" style="padding:2px 9px">' + (st.split ? "Single" : "Split") + "</button></div>";
   const ch = s.ownChanges ? '<span class="chip ch">&plusmn; changes</span>' : '<span class="muted">clean</span>';
   h += '<div class="shead"><span class="dot s-' + s.state + '" style="margin:0"></span><div><h2>' + esc(s.name) + '</h2><div class="meta"><span class="mono">&#9095; ' + esc(s.branch) + "</span>" + ch + "<span>" + stateWord(s) + " for " + dur(NOW - s.since) + "</span><span>" + s.harness + "</span></div></div><span class='sp'></span>";
-  h += '<button class="btn" data-act="review">Review changes <kbd>r</kbd></button><button class="btn" data-act="notes">Send notes <kbd>s</kbd></button><button class="btn" data-act="pr">Open PR <kbd>o</kbd></button><button class="btn warn" data-act="clean">Clean up <kbd>x</kbd></button></div>';
+  h += '<button class="btn" data-act="review">Review <kbd>r</kbd></button><button class="btn" data-act="notes">Notes <kbd>s</kbd></button><button class="btn" data-act="pr">PR <kbd>o</kbd></button><button class="btn warn" data-act="clean">Clean up <kbd>x</kbd></button></div>';
   const other = st.split ? (st.open.filter((x) => x !== s.id).map(byId)[0] || sessions.find((x) => x.id !== s.id)) : null;
   h += '<div class="terms" style="grid-template-columns:' + (other ? "1fr 1fr" : "1fr") + '">' + termBox(s, sessions.indexOf(s)) + (other ? termBox(other, sessions.indexOf(other)) : "") + "</div>";
   h += '<div class="composer"><span class="c-foam">›</span><span class="in">Type to talk to the session. Keys go straight to the pane.</span><span>⌥↵ queue</span><span>esc back to list</span></div>';
