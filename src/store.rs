@@ -1,6 +1,5 @@
 //! Things the user sets (spec T-8): sections, folds, names. JSON files in
 //! the data dir.
-use crate::paths;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -117,6 +116,7 @@ impl Sections {
     }
 
     /// The section a session is in.
+    #[cfg(test)]
     pub fn section_of(&self, session: &str) -> Option<&str> {
         self.sections
             .iter()
@@ -202,23 +202,6 @@ pub fn load_names_from(dir: &Path) -> Names {
 
 pub fn save_names_to(dir: &Path, n: &Names) -> Result<(), StoreError> {
     save_json(&dir.join(NAMES_FILE), n)
-}
-
-/// The same in the data dir (T-8): `$ATLAS_DATA_DIR`, else `~/.local/state/atlas`.
-pub fn load_sections() -> Sections {
-    load_sections_from(&paths::data_dir())
-}
-
-pub fn save_sections(s: &Sections) -> Result<(), StoreError> {
-    save_sections_to(&paths::data_dir(), s)
-}
-
-pub fn load_names() -> Names {
-    load_names_from(&paths::data_dir())
-}
-
-pub fn save_names(n: &Names) -> Result<(), StoreError> {
-    save_names_to(&paths::data_dir(), n)
 }
 
 #[cfg(test)]

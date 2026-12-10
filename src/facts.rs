@@ -321,7 +321,6 @@ pub fn read_sessions(dir: &Path) -> Vec<SessionFile> {
 
 /// Reads the touched files in `dir/touched`, dropping (and removing) those
 /// not updated for 14 days (spec F-5, F-7, F-8).
-#[expect(dead_code, reason = "used by the server, wave 2")]
 pub fn read_touched(dir: &Path) -> Vec<TouchedFile> {
     read_touched_at(dir, crate::paths::now())
 }
@@ -869,6 +868,25 @@ mod tests {
         apply_report(&dir, &r, 400).unwrap();
         assert!(read_sessions(&dir).is_empty());
         assert_eq!(read_touched_at(&dir, 400).len(), 1);
+    }
+
+    /// F-5: a report with state "ended" removes the session file.
+    #[test]
+    fn ended_report_removes_the_session_file() {
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().to_path_buf();
+        let mut r = Report {
+            session_id: Some("s1".into()),
+            state: Some("working".into()),
+            ..Report::default()
+        };
+        apply_report(&dir, &r, 100).unwrap();
+        assert!(dir.join("s1").exists());
+        r.state = Some("ended".into());
+        apply_report(&dir, &r, 200).unwrap();
+        assert!(!dir.join("s1").exists());
+        // Ending a session that has no file is fine too.
+        apply_report(&dir, &r, 300).unwrap();
     }
 
     #[test]

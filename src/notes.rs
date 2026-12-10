@@ -48,7 +48,6 @@ fn save(path: &Path, notes: &[Note]) -> Result<(), String> {
 }
 
 /// Appends a note (spec R-4, R-5).
-#[expect(dead_code, reason = "used by the server, wave 2")]
 pub fn add(id: &str, note: Note) -> Result<(), String> {
     let path = file(id)?;
     let mut notes = load(id);
@@ -57,24 +56,11 @@ pub fn add(id: &str, note: Note) -> Result<(), String> {
 }
 
 /// Deletes all notes of a session (spec R-7).
-#[expect(dead_code, reason = "used by the server, wave 2")]
 pub fn clear(id: &str) -> Result<(), String> {
     save(&file(id)?, &[])
 }
 
-/// Deletes the notes of one worktree, keeping the rest.
-#[expect(dead_code, reason = "used by the server, wave 2")]
-pub fn clear_worktree(id: &str, worktree: &str) -> Result<(), String> {
-    let path = file(id)?;
-    let keep: Vec<Note> = load(id)
-        .into_iter()
-        .filter(|n| n.worktree != worktree)
-        .collect();
-    save(&path, &keep)
-}
-
 /// Stable id for an idle worktree (spec R-5): "wt-" and the FNV-1a hash of its path.
-#[expect(dead_code, reason = "used by the server, wave 2")]
 pub fn idle_id(worktree_path: &str) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in worktree_path.bytes() {
@@ -118,12 +104,6 @@ pub fn message(notes: &[Note], only_worktree: Option<&str>) -> Option<String> {
         .map(|(w, items)| format!("## {}\n{}", label(w), items.join("\n")))
         .collect();
     Some(blocks.join("\n\n"))
-}
-
-/// Wraps text as a bracketed paste (spec R-7).
-#[expect(dead_code, reason = "used by the server, wave 2")]
-pub fn bracketed(text: &str) -> String {
-    format!("\x1b[200~{text}\x1b[201~")
 }
 
 /// `atlas notes message <id>` (spec R-6).
@@ -180,11 +160,6 @@ mod tests {
         assert_eq!(idle_id("/a"), idle_id("/a"));
         assert_ne!(idle_id("/a"), idle_id("/b"));
         assert!(idle_id("/a").starts_with("wt-"));
-    }
-
-    #[test]
-    fn bracketed_wraps() {
-        assert_eq!(bracketed("hi"), "\x1b[200~hi\x1b[201~");
     }
 
     #[test]
