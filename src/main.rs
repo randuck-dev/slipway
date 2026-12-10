@@ -1,4 +1,6 @@
 //! atlas: drive many coding-agent sessions from one place. See spec/SPEC.md.
+mod client;
+mod collect;
 mod diff;
 mod facts;
 mod git;
