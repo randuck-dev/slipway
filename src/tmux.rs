@@ -76,6 +76,55 @@ pub struct Background {
     pub state: String,
 }
 
+/// A pane as the session view sees it (VW-1 … VW-8): where it is, how wide, and
+/// the marks atlas put on it (empty when unset).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ViewPane {
+    pub id: String,
+    pub window_id: String,
+    pub width: u16,
+    pub window_width: u16,
+    /// `@atlas_slot`: this pane is the view slot (placeholder) of the atlas pane named here.
+    pub slot: String,
+    /// `@atlas_placeholder_for`: this pane stands in for the lent pane named here.
+    pub placeholder_for: String,
+    /// `@atlas_owner`: the atlas pane the marks above belong to.
+    pub owner: String,
+}
+
+const VIEW_FORMAT: &str = "#{pane_id}\t#{window_id}\t#{pane_width}\t#{window_width}\t#{@atlas_slot}\t#{@atlas_placeholder_for}\t#{@atlas_owner}";
+
+/// Parses `list-panes -a -F` with `VIEW_FORMAT`; bad lines are skipped.
+pub fn parse_view_panes(text: &str) -> Vec<ViewPane> {
+    text.lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split('\t').collect();
+            let [
+                id,
+                window_id,
+                width,
+                window_width,
+                slot,
+                placeholder_for,
+                owner,
+            ] = f[..]
+            else {
+                return None;
+            };
+            is_pane_id(id).then_some(())?;
+            Some(ViewPane {
+                id: id.into(),
+                window_id: window_id.into(),
+                width: width.parse().ok()?,
+                window_width: window_width.parse().ok()?,
+                slot: slot.into(),
+                placeholder_for: placeholder_for.into(),
+                owner: owner.into(),
+            })
+        })
+        .collect()
+}
+
 /// A real tmux pane id: `%` and digits (J-1, VW-9).
 pub fn is_pane_id(s: &str) -> bool {
     s.strip_prefix('%')
@@ -359,6 +408,109 @@ impl Tmux {
         self.run(&["kill-pane", "-t", pane]).map(|_| ())
     }
 
+    /// Every pane with what the session view needs to know about it (VW-1 … VW-8).
+    pub fn view_panes(&self) -> Result<Vec<ViewPane>, TmuxError> {
+        let o = self.call(&["list-panes", "-a", "-F", VIEW_FORMAT], false)?;
+        if o.ok() {
+            return Ok(parse_view_panes(&o.stdout));
+        }
+        let e = o.stderr.to_lowercase();
+        if e.contains("no server running") || e.contains("error connecting") {
+            return Ok(Vec::new());
+        }
+        Err(TmuxError::Failed(o.stderr.trim().to_string()))
+    }
+
+    /// Splits `target` into a left and a right pane; the right one is new, runs
+    /// `argv`, doesn't take focus. Returns its id (VW-1).
+    pub fn split_beside(&self, target: &str, argv: &[String]) -> Result<String, TmuxError> {
+        check_pane(target)?;
+        let mut args = vec![
+            "split-window",
+            "-h",
+            "-d",
+            "-P",
+            "-F",
+            "#{pane_id}",
+            "-t",
+            target,
+            "-l",
+            "50%",
+        ];
+        args.extend(argv.iter().map(String::as_str));
+        let out = self.run(&args)?;
+        let id = out.trim();
+        check_pane(id)?;
+        Ok(id.to_string())
+    }
+
+    /// Swaps two panes' places, whichever windows they are in; focus stays (VW-2).
+    pub fn swap_panes(&self, a: &str, b: &str) -> Result<(), TmuxError> {
+        check_pane(a)?;
+        check_pane(b)?;
+        self.run(&["swap-pane", "-d", "-s", a, "-t", b]).map(|_| ())
+    }
+
+    /// Moves `pane` to the right of `target`, in its window (VW-8).
+    pub fn join_beside(&self, pane: &str, target: &str) -> Result<(), TmuxError> {
+        check_pane(pane)?;
+        check_pane(target)?;
+        self.run(&[
+            "join-pane",
+            "-h",
+            "-d",
+            "-l",
+            "50%",
+            "-s",
+            pane,
+            "-t",
+            target,
+        ])
+        .map(|_| ())
+    }
+
+    /// Moves `pane` into a window of its own, without switching to it.
+    pub fn break_out(&self, pane: &str) -> Result<(), TmuxError> {
+        check_pane(pane)?;
+        self.run(&["break-pane", "-d", "-s", pane]).map(|_| ())
+    }
+
+    /// Sets a pane option (`@name`), or unsets it with None.
+    pub fn set_pane_option(
+        &self,
+        pane: &str,
+        name: &str,
+        value: Option<&str>,
+    ) -> Result<(), TmuxError> {
+        check_pane(pane)?;
+        match value {
+            Some(v) => self.run(&["set-option", "-p", "-t", pane, name, v]),
+            None => self.run(&["set-option", "-p", "-u", "-t", pane, name]),
+        }
+        .map(|_| ())
+    }
+
+    /// Restarts a pane's process with `argv`, killing the old one (VW-5).
+    pub fn respawn(&self, pane: &str, argv: &[String]) -> Result<(), TmuxError> {
+        check_pane(pane)?;
+        let mut args = vec!["respawn-pane", "-k", "-t", pane];
+        args.extend(argv.iter().map(String::as_str));
+        self.run(&args).map(|_| ())
+    }
+
+    /// Sets a pane's width in columns (VW-1).
+    pub fn resize_width(&self, pane: &str, columns: u16) -> Result<(), TmuxError> {
+        check_pane(pane)?;
+        self.run(&["resize-pane", "-t", pane, "-x", &columns.to_string()])
+            .map(|_| ())
+    }
+
+    /// Gives a pane focus in its window.
+    pub fn select_pane(&self, pane: &str) -> Result<(), TmuxError> {
+        check_pane(pane)?;
+        self.run(&["select-pane", "-t", pane]).map(|_| ())
+    }
+
     /// The process table (S-3).
     pub fn process_table(&self) -> Result<Vec<Proc>, TmuxError> {
         let o = self.runner.run(
@@ -405,8 +557,8 @@ fn chunks(s: &str, max: usize) -> Vec<&str> {
 
 /// What `atlas tmux-key` prints: the binding, with a comment.
 pub fn tmux_key_text() -> String {
-    "# atlas: prefix + a jumps back to the window named \"atlas\" in the current session.\n\
-     bind-key a select-window -t :=atlas\n"
+    "# atlas: prefix + a jumps back to atlas's sidebar (the window named \"atlas\" in the current session, left pane).\n\
+     bind-key a select-window -t :=atlas \\; select-pane -t ':=atlas.{top-left}'\n"
         .to_string()
 }
 
@@ -616,6 +768,67 @@ mod tests {
                 }
             }
         };
+    }
+
+    #[test]
+    fn parses_view_panes_with_empty_marks() {
+        let text = "%1\t@1\t48\t100\t\t\t\n%2\t@2\t10\t10\t%1\t\t%1\nbad\n%x\t@1\t1\t1\t\t\t\n%3\t@3\tw\t1\t\t\t\n";
+        let p = parse_view_panes(text);
+        assert_eq!(p.len(), 2);
+        assert_eq!((p[0].width, p[0].window_width), (48, 100));
+        assert_eq!(p[0].slot, "");
+        assert_eq!((p[1].slot.as_str(), p[1].owner.as_str()), ("%1", "%1"));
+    }
+
+    #[test]
+    fn the_key_binding_goes_back_to_the_sidebar_and_tmux_accepts_it() {
+        let t = tmux_key_text();
+        assert!(t.contains("select-pane"), "{t}");
+        let s = server!();
+        let file = s.dir.join("atlas.conf");
+        std::fs::write(&file, &t).unwrap();
+        s.tmux
+            .run(&["source-file", file.to_str().unwrap()])
+            .expect("tmux reads the binding");
+        let keys = s.tmux.run(&["list-keys", "-T", "prefix"]).unwrap();
+        assert!(
+            keys.contains("select-pane") && keys.contains("atlas"),
+            "{keys}"
+        );
+    }
+
+    #[test]
+    fn view_helpers_split_swap_mark_and_respawn() {
+        let s = server!();
+        let sh = |c: &str| ["sh", "-c", c].map(String::from);
+        let right = s
+            .tmux
+            .split_beside("%0", &sh("echo one; sleep 99"))
+            .unwrap();
+        let w = s
+            .tmux
+            .new_window("main", Path::new("/tmp"), &sh("echo two; sleep 99"), None)
+            .unwrap();
+        s.tmux.swap_panes(&right, &w.pane_id).unwrap();
+        let panes = s.tmux.view_panes().unwrap();
+        let win = |id: &str| panes.iter().find(|p| p.id == id).unwrap().window_id.clone();
+        assert_eq!(win(&right), w.window_id);
+        assert_eq!(win(&w.pane_id), win("%0"));
+        s.tmux
+            .set_pane_option(&right, "@atlas_slot", Some("%0"))
+            .unwrap();
+        let panes = s.tmux.view_panes().unwrap();
+        assert_eq!(panes.iter().find(|p| p.id == right).unwrap().slot, "%0");
+        s.tmux.set_pane_option(&right, "@atlas_slot", None).unwrap();
+        s.tmux.respawn(&right, &sh("echo three; sleep 99")).unwrap();
+        assert!(s.wait_for(&right, "three"));
+        s.tmux.resize_width("%0", 20).unwrap();
+        let panes = s.tmux.view_panes().unwrap();
+        assert_eq!(panes.iter().find(|p| p.id == "%0").unwrap().width, 20);
+        assert!(
+            s.tmux.split_beside("main:0", &sh("true")).is_err(),
+            "only pane ids"
+        );
     }
 
     #[test]

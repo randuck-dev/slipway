@@ -4,7 +4,7 @@ use super::input::Action;
 use super::modal::{CleanupDialog, HarnessFor, Modal, PickFor, Purpose, Then};
 use super::rows::{Kind, Row};
 use super::sys;
-use crate::model::{Call, CleanupPlan};
+use crate::model::{Call, CleanupPlan, Session};
 use crate::notes;
 
 /// A short text for a request's result: a string as it is, a list of strings joined.
@@ -122,22 +122,77 @@ impl App {
         }
     }
 
+    /// A session anywhere in the snapshot, by id.
+    fn session_by_id(&self, id: &str) -> Option<Session> {
+        let in_sections = self.snap.sections.iter().flat_map(|s| s.sessions.iter());
+        let in_repos = self
+            .snap
+            .repos
+            .iter()
+            .flat_map(|r| r.sessions.iter().chain(r.untracked.iter()));
+        in_sections.chain(in_repos).find(|s| s.id == id).cloned()
+    }
+
+    /// Show a real pane in the view (VW-2). False when there is no view (VW-9).
+    fn view_pane(&mut self, pane: &str) -> bool {
+        let Some(view) = self.view.as_mut() else {
+            return false;
+        };
+        if let Err(e) = view.show_pane(pane) {
+            self.warn(e);
+        }
+        true
+    }
+
+    /// The pane a request answered with (`{window, pane}`), shown in the view (VW-6).
+    fn show_answer(&mut self, answer: Option<serde_json::Value>) {
+        let pane = answer.and_then(|v| v.get("pane")?.as_str().map(str::to_string));
+        if let Some(p) = pane {
+            self.view_pane(&p);
+        }
+    }
+
+    /// `⏎` on a session: in the view, else jump (spec J-1, VW-2, VW-5, VW-9).
+    fn enter_session(&mut self, s: &Session) {
+        if self.conn.remote {
+            return self.warn("cannot jump: atlas is attached to a remote server");
+        }
+        if let Some(pane) = &s.pane
+            && self.view_pane(pane)
+        {
+            return;
+        }
+        if s.pane.is_none()
+            && s.background
+            && let Some(view) = self.view.as_mut()
+        {
+            if let Err(e) = view.show_background(&s.harness, &s.id) {
+                self.warn(e);
+            }
+            return;
+        }
+        self.call(Call::Jump {
+            session: s.id.clone(),
+            client: self.client.clone(),
+        });
+    }
+
     /// `⏎` (spec T-6): jump in, expand, or review.
     fn enter(&mut self, row: &Row) {
         let client = self.client.clone();
         match &row.kind {
-            Kind::Session(s) => {
-                self.call(Call::Jump {
-                    session: s.id.clone(),
-                    client,
-                });
-            }
+            Kind::Session(s) => self.enter_session(s),
             Kind::Untracked(s) => match &s.pane {
+                Some(_) if self.conn.remote => {
+                    self.warn("cannot jump: atlas is attached to a remote server");
+                }
                 Some(pane) => {
-                    self.call(Call::JumpPane {
-                        pane: pane.clone(),
-                        client,
-                    });
+                    if !self.view_pane(pane) {
+                        self.call(Call::JumpPane {
+                            pane: pane.clone(),
+                            client,
+                        });
+                    }
                 }
                 None => self.warn("no pane to jump to"),
             },
@@ -145,11 +200,16 @@ impl App {
                 let id = notes_owner(owner, &wt.path);
                 self.open_review(&wt.path, &id);
             }
-            Kind::Conversation { conv, cwd } if conv.live.is_some() => {
-                self.call(Call::Jump {
-                    session: conv.id.clone(),
-                    client,
-                });
+            Kind::Conversation { conv, .. } if conv.live.is_some() => {
+                match self.session_by_id(&conv.id) {
+                    Some(s) => self.enter_session(&s),
+                    None => {
+                        self.call(Call::Jump {
+                            session: conv.id.clone(),
+                            client,
+                        });
+                    }
+                }
             }
             Kind::Conversation { conv, cwd } => {
                 let call = Call::Resume {
@@ -158,7 +218,8 @@ impl App {
                     cwd: cwd.clone(),
                     client,
                 };
-                self.call(call);
+                let answer = self.call(call);
+                self.show_answer(answer);
             }
             Kind::Older(_) => {}
             _ => {
@@ -227,12 +288,15 @@ impl App {
         match what {
             HarnessFor::NewWorktree { repo, branch } => {
                 self.info(format!("creating {branch} ..."));
-                self.call(Call::NewWorktree {
+                // The server opens the window in the client's tmux session and
+                // switches there; the view then takes the pane and brings the client back.
+                let answer = self.call(Call::NewWorktree {
                     repo,
                     branch,
                     harness,
                     client,
                 });
+                self.show_answer(answer);
             }
             HarnessFor::Start { worktree } => {
                 let new_conversation = harness.is_some();

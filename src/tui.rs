@@ -9,6 +9,7 @@ mod review;
 mod rows;
 mod sys;
 mod theme;
+mod view;
 
 use crate::client::Conn;
 use app::{App, run_loop};
@@ -32,10 +33,18 @@ pub fn run(remote: Option<String>) -> i32 {
     } else {
         None
     };
-    let mut app = App::new(conn, client);
+    let mut app = App::new(conn, client.clone());
+    if remote.is_none() {
+        // Without a view (not in tmux, or tmux said no) ⏎ jumps as before (VW-9).
+        match view::View::local(client) {
+            Ok(v) => app.view = v,
+            Err(e) => eprintln!("atlas: no session view: {e}"),
+        }
+    }
     let mut terminal = ratatui::init();
     let result = run_loop(&mut app, &mut terminal);
     ratatui::restore();
+    app.view = None; // swaps the shown pane back and removes the slot (VW-7)
     match result {
         Ok(()) => 0,
         Err(e) => {
