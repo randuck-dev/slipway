@@ -25,9 +25,14 @@ server on another machine, can come later without changing the server.
   `new_worktree`, `start`, `send_notes`, `add_note`, `cleanup_plan`,
   `cleanup_run`, `review`, sections, `refresh`, `stats`).
 - A-3 `atlas` (or `atlas tui`) is the client. If no server answers on the
-  socket, it starts `atlas serve` in the background and connects.
-- A-4 Remote: the protocol is the same over any stream; only the Unix socket is
-  built now.
+  socket, it starts `atlas serve` in the background and connects. The server
+  keeps running until `atlas stop`, also with no client attached.
+- A-4 Remote: the goal is to run the server (and the agents) on a remote
+  machine and attach the TUI from your own over SSH. `atlas connect` bridges
+  stdin/stdout to the local socket; `atlas --remote <ssh-host>` runs
+  `ssh <ssh-host> atlas connect` and speaks the same protocol through it. No
+  extra port or auth: SSH is the auth.
+- A-6 `atlas stop` asks the server to exit; `atlas status` says whether one runs.
 - A-5 No polling in the client. The server polls only while at least one
   client is subscribed, except reading facts files (cheap).
 
@@ -144,6 +149,10 @@ server on another machine, can come later without changing the server.
 
 ## Model and TUI (SB-, ALL-, SEC-)
 
+The TUI runs in its own tmux window. `⏎` switches the client to the
+session's pane; a tmux key bound by the user switches back (`atlas tmux-key`
+prints a binding to paste into tmux.conf).
+
 The TUI shows what nvim-atlas's sidebar shows, in a full-screen terminal app,
 with the same keys where they make sense:
 
@@ -210,7 +219,7 @@ with the same keys where they make sense:
   (`kind` `+`, `-` or ` `, `old`, `new`, `text`). Lines inside a hunk
   are counted by the hunk header, so `-- x` and `++ x` are content (fixes
   GAP-3). `diff.noprefix` and quoted paths work (fixes GAP-4).
-- R-3 `v` opens the side by side view in a new tmux window.
+- R-3 `v` opens `nvim -c "DiffviewOpen <merge base>"` in the worktree, in a new tmux window.
 - R-4 `a` in the review adds a note on the line or a selected range (new
   side; a removed line attaches to where it was). Notes show under their line.
 - R-5 Notes are stored in `$ATLAS_DATA_DIR` (default `~/.local/state/atlas`), per session (`notes/<session_id>.json`; an idle
@@ -263,7 +272,7 @@ with the same keys where they make sense:
 
 ## Out of scope
 
-- Remote servers and auth (A-4: later).
+- Jumping into a remote server's tmux panes from the local TUI (A-4 attaches the view; jumping comes later).
 - A GUI (later; it will be a client of the same server).
 - Codex or other harnesses (the adapter contract must allow them).
 - OSC 7501 / `#{pane_program_state}` as state source; state is read in one
@@ -273,7 +282,7 @@ with the same keys where they make sense:
 
 ## Open questions
 
-- [ ] Server lifetime: started by the first TUI and kept running until `atlas stop` (so it can notify later), or exit after some minutes without a client?
-- [ ] Where the TUI lives: its own tmux window (`⏎` switches away, a tmux key brings you back), or a tmux popup that closes on jump?
-- [ ] Side by side (`v`): open lazygit in the worktree, or `nvim` with diffview?
-- [ ] Should `atlas hook claude` replace `claude-status hook` in Claude's settings now, or later once atlas is proven?
+- [x] Server lifetime: runs until `atlas stop`.
+- [x] Where the TUI lives: its own tmux window.
+- [x] Side by side (`v`): `nvim` with diffview.
+- [x] Should `atlas hook claude` replace `claude-status hook` now? Only once atlas is stable; until then claude-status keeps writing the facts atlas reads.
