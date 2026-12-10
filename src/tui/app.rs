@@ -3,6 +3,7 @@ use super::input::{edit_text, map_key};
 use super::modal::Modal;
 use super::review::{Action as ReviewAction, ReviewState};
 use super::rows::{self, Row};
+use super::view::View;
 use super::{render, sys};
 use crate::client::Conn;
 use crate::model::{Call, Review, Snapshot};
@@ -32,6 +33,8 @@ pub struct App {
     pub status: Option<Status>,
     pub modal: Option<Modal>,
     pub review: Option<ReviewState>,
+    /// The session view next to the sidebar; None where ⏎ jumps instead (VW-9).
+    pub view: Option<View>,
     pub tick: usize,
     pub now: i64,
     pub quit: bool,
@@ -51,6 +54,7 @@ impl App {
             status: None,
             modal: None,
             review: None,
+            view: None,
             tick: 0,
             now: paths::now(),
             quit: false,
@@ -251,6 +255,9 @@ impl App {
     }
 }
 
+/// The view checks its panes every this many loop turns (about a second).
+const VIEW_EVERY: usize = 5;
+
 /// Draw, read keys, refetch on events, until quit or the connection is lost.
 pub fn run_loop(app: &mut App, term: &mut DefaultTerminal) -> Result<(), String> {
     app.call(Call::Subscribe);
@@ -273,6 +280,9 @@ pub fn run_loop(app: &mut App, term: &mut DefaultTerminal) -> Result<(), String>
             dirty = true;
         }
         app.tick = app.tick.wrapping_add(1);
+        if app.tick.is_multiple_of(VIEW_EVERY) && app.view.as_mut().is_some_and(View::tick) {
+            dirty = true;
+        }
         if app.drain_events()? {
             app.refresh();
             dirty = true;
