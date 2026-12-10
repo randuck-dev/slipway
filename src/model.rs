@@ -266,6 +266,11 @@ pub enum Call {
         pane: String,
         data: String,
     },
+    /// ST-6: scroll the pane's own history; `lines` < 0 goes back.
+    Scroll {
+        pane: String,
+        lines: i32,
+    },
     /// ST-4
     Resize {
         pane: String,

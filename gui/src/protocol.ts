@@ -180,6 +180,7 @@ export type Call =
   | { method: "unwatch"; params: { pane: string } }
   | { method: "keys"; params: { pane: string; data: string } }
   | { method: "resize"; params: { pane: string; cols: number; rows: number } }
+  | { method: "scroll"; params: { pane: string; lines: number } }
   | { method: "stats" }
   | { method: "stop" };
 

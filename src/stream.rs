@@ -198,6 +198,8 @@ struct State {
     /// Panes whose window a client resized (ST-4): given back their own size
     /// when nobody watches them any more.
     resized: std::collections::HashSet<String>,
+    /// Panes this server scrolled back (copy mode), left again before typing.
+    scrolled: std::collections::HashSet<String>,
 }
 
 impl State {
@@ -378,7 +380,24 @@ impl Streams {
     }
 
     /// ST-3: types base64 bytes into a pane.
+    /// ST-6: scrolls a pane's history; its watchers get a new frame.
+    pub fn scroll(&self, pane: &str, lines: i32) -> Result<(), String> {
+        self.tmux.scroll(pane, lines).map_err(|e| e.to_string())?;
+        let mut st = lock(&self.state);
+        if lines < 0 {
+            st.scrolled.insert(pane.to_string());
+        }
+        if st.watches.contains_key(pane) {
+            st.dirty.insert(pane.to_string());
+        }
+        Ok(())
+    }
+
     pub fn keys(&self, pane: &str, data: &str) -> Result<(), String> {
+        // Typing goes to the program, not to copy mode: scroll back down first.
+        if lock(&self.state).scrolled.remove(pane) {
+            self.tmux.leave_mode(pane);
+        }
         let bytes = base64_decode(data).ok_or("keys: data is not base64")?;
         self.tmux
             .send_bytes(pane, &bytes)

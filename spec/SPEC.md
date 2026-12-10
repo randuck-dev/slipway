@@ -258,6 +258,11 @@ What a client that can't show tmux panes itself needs (the GUI, a remote TUI).
 - ST-4 `resize {pane, cols, rows}` resizes the pane's window to fit a client
   that shows it alone (optional for clients; the TUI view never uses it).
   `cols` and `rows` 0 give the window back tmux's automatic size.
+- ST-6 `scroll {pane, lines}` scrolls the pane's own history (`lines` < 0 is
+  back): through tmux copy mode, which ends at the bottom; frames then show
+  that part of the history. Typing first leaves copy mode. A program on the
+  alternate screen (no history) gets ↑/↓ instead, as a terminal would send.
+  The GUI's wheel uses it.
 - ST-5 A watched pane that closes sends `{"event":"closed","what":[],"pane":"%3"}`.
 
 ## GUI (G-)
@@ -277,7 +282,8 @@ A desktop app that is only a client of the server, like the TUI.
   keys when the tree has focus: new worktree, start/continue, resume, review
   (diff with notes), side by side, send/copy notes, sections, clean up, open
   PR, refresh, filter.
-- G-4 Updates come from the server's events only; no polling in the GUI.
+- G-4 Updates come from the server's events only; no polling in the GUI. A
+  lost connection is retried by itself every 1.5 s.
 - G-5 Built with `bun run tauri build` into `atlas.app`; `bun run tauri dev`
   for development.
 

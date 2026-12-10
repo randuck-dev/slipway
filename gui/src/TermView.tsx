@@ -83,6 +83,24 @@ export function TermView({ client, pane, fit, onClosed, onLeave }: { client: Atl
       }
       return true;
     });
+    // The wheel scrolls the pane's own history in tmux (ST-6); the terminal
+    // here has none, and would otherwise turn the wheel into ↑/↓ keys.
+    let wheel = 0, wheelBusy = false;
+    const flushWheel = () => {
+      const c = cell(term);
+      const lines = Math.trunc(wheel / Math.max(8, c?.h ?? 16));
+      if (!lines || wheelBusy) return;
+      wheel -= lines * Math.max(8, c?.h ?? 16);
+      wheelBusy = true;
+      void client.request({ method: "scroll", params: { pane, lines } })
+        .catch(() => {})
+        .finally(() => { wheelBusy = false; flushWheel(); });
+    };
+    term.attachCustomWheelEventHandler((e) => {
+      wheel += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      flushWheel();
+      return false;
+    });
     const resized = term.onResize(() => layout());
     const typed = term.onData((d) => void client.request({ method: "keys", params: { pane, data: textToBase64(d) } }).catch(() => {}));
     client.request<PaneScreen>({ method: "watch", params: { pane } })

@@ -69,14 +69,17 @@ export function App() {
       .finally(() => { f.busy = false; if (f.dirty) { f.dirty = false; refetch(c); } });
   }, [say]);
 
+  // A lost connection (a server restart, an upgrade, A-7) is retried by itself.
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     let dead = false, c: AtlasClient | null = null;
+    const again = () => setTimeout(() => { if (!dead) setRetry((n) => n + 1); }, 1500);
     setConn({ status: "connecting" });
     openTransport(settings)
       .then(async (t) => {
         if (dead) return t.close();
         c = new AtlasClient(t);
-        c.onClose((r) => { if (!dead) { setConn({ status: "offline", error: r }); setClient(null); } });
+        c.onClose((r) => { if (!dead) { setConn({ status: "offline", error: r }); setClient(null); again(); } });
         c.onEvent((e) => {
           if (e.event !== "changed") return;
           refetch(c!);
@@ -87,9 +90,9 @@ export function App() {
         setConn({ status: "online" });
         refetch(c);
       })
-      .catch((e: Error) => { if (!dead) setConn({ status: "offline", error: e.message }); });
+      .catch((e: Error) => { if (!dead) { setConn({ status: "offline", error: e.message }); again(); } });
     return () => { dead = true; c?.close(); setClient(null); };
-  }, [settings, refetch]);
+  }, [settings, refetch, retry]);
 
   useEffect(() => { const t = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 15000); return () => clearInterval(t); }, []);
 

@@ -525,7 +525,7 @@ impl Tmux {
             "-p",
             "-t",
             pane,
-            "#{pane_width} #{pane_height} #{cursor_x} #{cursor_y} #{cursor_flag}",
+            "#{pane_width} #{pane_height} #{cursor_x} #{cursor_y} #{cursor_flag} #{pane_in_mode} #{e|+:#{scroll_position},0}",
             ";",
             "capture-pane",
             "-e",
@@ -539,19 +539,86 @@ impl Tmux {
             .split_whitespace()
             .filter_map(|n| n.parse().ok())
             .collect();
-        let [cols, rows, cursor_x, cursor_y, flag] = nums[..] else {
+        let [cols, rows, cursor_x, cursor_y, flag, in_mode, scrolled] = nums[..] else {
             return Err(TmuxError::Failed(format!(
                 "tmux: unexpected frame {head:?}"
             )));
+        };
+        // Scrolled back in copy mode (ST-6): what shows is that much history up.
+        let lines: Vec<String> = if in_mode != 0 && scrolled > 0 {
+            let (top, bottom) = (
+                -i32::from(scrolled),
+                i32::from(rows) - 1 - i32::from(scrolled),
+            );
+            self.run(&[
+                "capture-pane",
+                "-e",
+                "-p",
+                "-N",
+                "-S",
+                &top.to_string(),
+                "-E",
+                &bottom.to_string(),
+                "-t",
+                pane,
+            ])?
+            .lines()
+            .map(str::to_string)
+            .collect()
+        } else {
+            body.lines().map(str::to_string).collect()
         };
         Ok(Frame {
             cols,
             rows,
             cursor_x,
             cursor_y,
-            cursor_shown: flag != 0,
-            lines: body.lines().map(str::to_string).collect(),
+            // In copy mode (scrolled back, ST-6) the program's cursor isn't where you look.
+            cursor_shown: flag != 0 && in_mode == 0,
+            lines,
         })
+    }
+
+    /// Scrolls a pane's history (ST-6): through copy mode, which ends by itself
+    /// at the bottom (`-e`). A program on the alternate screen has no history
+    /// there, so it gets arrow keys, as a terminal would send. `lines` < 0 is back.
+    pub fn scroll(&self, pane: &str, lines: i32) -> Result<(), TmuxError> {
+        check_pane(pane)?;
+        if lines == 0 {
+            return Ok(());
+        }
+        let info = self.run(&[
+            "display-message",
+            "-p",
+            "-t",
+            pane,
+            "#{alternate_on} #{pane_in_mode}",
+        ])?;
+        let mut it = info.split_whitespace();
+        let (alt, in_mode) = (it.next() == Some("1"), it.next() == Some("1"));
+        let n = lines.unsigned_abs().to_string();
+        if alt && !in_mode {
+            let key = if lines < 0 { "Up" } else { "Down" };
+            return self
+                .run(&["send-keys", "-t", pane, "-N", &n, key])
+                .map(|_| ());
+        }
+        if lines < 0 {
+            if !in_mode {
+                self.run(&["copy-mode", "-e", "-t", pane])?;
+            }
+            self.run(&["send-keys", "-t", pane, "-X", "-N", &n, "scroll-up"])?;
+        } else if in_mode {
+            self.run(&["send-keys", "-t", pane, "-X", "-N", &n, "scroll-down"])?;
+        }
+        Ok(())
+    }
+
+    /// Leaves copy mode, if the pane is in it (before typing into it, ST-6).
+    pub fn leave_mode(&self, pane: &str) {
+        if check_pane(pane).is_ok() {
+            let _ = self.run(&["send-keys", "-t", pane, "-X", "cancel"]);
+        }
     }
 
     /// Types raw bytes into a pane, as `send-keys -H` in chunks (ST-3).
