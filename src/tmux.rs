@@ -226,18 +226,12 @@ impl Tmux {
     }
 
     /// Uses `tmux -L <name>`.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "used by tests, and by the server for remote tmux, wave 2"
-        )
-    )]
     pub fn with_socket(mut self, name: &str) -> Self {
         self.socket = Some(name.into());
         self
     }
 
+    #[cfg(test)]
     pub fn with_env(mut self, key: &str, value: &str) -> Self {
         self.env.push((key.into(), value.into()));
         self

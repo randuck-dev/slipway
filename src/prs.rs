@@ -44,7 +44,6 @@ struct RawCheck {
 }
 
 /// Arguments for `gh` that list a repo's PRs (spec T-4, T-5); the caller adds `-R`.
-#[expect(dead_code, reason = "used by the server, wave 2")]
 pub fn gh_args() -> Vec<String> {
     [
         "pr",

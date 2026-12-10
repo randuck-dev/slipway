@@ -31,13 +31,6 @@ pub fn live_sessions_in(dir: &Path) -> Vec<SessionFile> {
     sessions
 }
 
-/// The live sessions of the facts dir (spec F-1), sorted. What the server
-/// adds from tmux, `ps` and background sessions (S-3) comes on top.
-#[expect(dead_code, reason = "used by the server, wave 2")]
-pub fn live_sessions() -> Vec<SessionFile> {
-    live_sessions_in(&crate::paths::state_dir())
-}
-
 /// `atlas sessions --json [--no-tmux]` (spec S-1 … S-3). For now both modes
 /// list the facts; the tmux parts belong to the server.
 pub fn cmd_sessions(_no_tmux: bool) -> i32 {

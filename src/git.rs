@@ -132,6 +132,7 @@ pub fn worktrees(r: &Runner, dir: &Path) -> Result<Vec<Worktree>, GitError> {
 }
 
 /// The main checkout of the repo `dir` is in; None if it isn't in one.
+#[cfg(test)]
 pub fn main_checkout(r: &Runner, dir: &Path) -> Option<String> {
     worktrees(r, dir).ok()?.into_iter().next().map(|w| w.path)
 }
