@@ -38,8 +38,9 @@ async function tauriTransport(s: Settings): Promise<Transport> {
       closeCbs.forEach((cb) => cb(why));
     }),
   ];
+  let generation: number;
   try {
-    await invoke("connect", { remote: s.remote || null, atlasBin: s.atlasBin || null });
+    generation = await invoke<number>("connect", { remote: s.remote || null, atlasBin: s.atlasBin || null });
   } catch (e) {
     unlisten.forEach((u) => u());
     throw new Error(String(e));
@@ -50,7 +51,8 @@ async function tauriTransport(s: Settings): Promise<Transport> {
     onClose: (cb) => void closeCbs.push(cb),
     close: () => {
       unlisten.forEach((u) => u());
-      void invoke("disconnect");
+      // Only this connection: a newer one may already be running.
+      void invoke("disconnect", { generation });
     },
   };
 }

@@ -109,7 +109,7 @@ fn connect(
     shell: State<Shell>,
     remote: Option<String>,
     atlas_bin: Option<String>,
-) -> Result<(), String> {
+) -> Result<u64, String> {
     close(&shell);
     let remote = remote.map(|r| r.trim().to_string()).filter(|r| !r.is_empty());
     let mut cmd = match &remote {
@@ -165,7 +165,9 @@ fn connect(
         }
     });
     *shell.conn.lock().expect("conn lock") = Some(Conn { child, stdin });
-    Ok(())
+    // The caller closes this connection by its id, so a late close from an
+    // abandoned attempt can't end a newer connection.
+    Ok(generation)
 }
 
 #[tauri::command]
@@ -180,8 +182,10 @@ fn send(shell: State<Shell>, line: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn disconnect(shell: State<Shell>) {
-    close(&shell);
+fn disconnect(shell: State<Shell>, generation: u64) {
+    if shell.generation.load(Ordering::SeqCst) == generation {
+        close(&shell);
+    }
 }
 
 /// Opens a web link in the default browser.
