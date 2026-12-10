@@ -1323,12 +1323,12 @@ pub fn cmd_connect() -> i32 {
         eprintln!("atlas: cannot duplicate the socket");
         return 1;
     };
-    let (tx, rx) = mpsc::channel::<()>();
-    let tx2 = tx.clone();
+    // End of input only half-closes the socket: the server still answers
+    // what was sent, then closes, and that ends the bridge.
+    let (tx2, rx) = mpsc::channel::<()>();
     std::thread::spawn(move || {
         let _ = std::io::copy(&mut std::io::stdin().lock(), &mut to_server);
         let _ = to_server.shutdown(std::net::Shutdown::Write);
-        let _ = tx.send(());
     });
     std::thread::spawn(move || {
         let mut out = std::io::stdout();
