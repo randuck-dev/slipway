@@ -236,6 +236,46 @@ same tmux window, and you type into it directly.
 - VW-9 Outside tmux, or attached to a remote server (A-4), `⏎` jumps as in J-1
   (remote: not possible, a message says so).
 
+## Streaming panes (ST-)
+
+What a client that can't show tmux panes itself needs (the GUI, a remote TUI).
+
+- ST-1 `watch {pane}` returns the pane's size, cursor and current screen
+  (`capture-pane -e -p`, with colours), then pushes `output` events for that
+  pane on the same connection: `{"event":"output","what":[],"pane":"%3",
+  "data":"<base64 bytes>"}`. `unwatch {pane}` stops them; closing the
+  connection stops all of its watches.
+- ST-2 The server reads output through one tmux control-mode client per tmux
+  session that has a watched pane (`tmux -C attach -f ignore-size,read-only`),
+  so watching never resizes anyone's windows. It ends when nothing in that
+  session is watched any more.
+- ST-3 `keys {pane, data}` sends the base64 bytes to the pane as typed
+  (`send-keys -H`), only to real `%N` panes.
+- ST-4 `resize {pane, cols, rows}` resizes the pane's window to fit a client
+  that shows it alone (optional for clients; the TUI view never uses it).
+- ST-5 A watched pane that closes sends `{"event":"closed","what":[],"pane":"%3"}`.
+
+## GUI (G-)
+
+A desktop app that is only a client of the server, like the TUI.
+
+- G-1 Tauri 2 app in `gui/`: Bun + Vite + React + TypeScript front end, a
+  small Rust shell. The shell spawns `atlas connect` (starting `atlas serve`
+  first when `atlas status` says none runs) or `ssh <host> atlas connect`
+  (remote, chosen in the app), and passes JSON lines both ways. It knows
+  nothing else about atlas.
+- G-2 Left: the same tree as the TUI (sections, repo groups, sessions with
+  their worktrees, untracked panes, idle worktrees, All sessions), states,
+  times, PR and CI, notes counts. Right: the selected session's pane, live,
+  in xterm.js through ST-1/ST-3; typing goes to the harness.
+- G-3 The same actions as the TUI from buttons, a context menu and the TUI's
+  keys when the tree has focus: new worktree, start/continue, resume, review
+  (diff with notes), side by side, send/copy notes, sections, clean up, open
+  PR, refresh, filter.
+- G-4 Updates come from the server's events only; no polling in the GUI.
+- G-5 Built with `bun run tauri build` into `atlas.app`; `bun run tauri dev`
+  for development.
+
 ## Review and notes (RV-, NT-)
 
 - R-1 `⏎` on a worktree opens the review: a unified diff against the merge
@@ -305,7 +345,6 @@ same tmux window, and you type into it directly.
 ## Out of scope
 
 - Jumping into a remote server's tmux panes from the local TUI (A-4 attaches the view; jumping comes later).
-- A GUI (later; it will be a client of the same server).
 - Codex or other harnesses (the adapter contract must allow them).
 - OSC 7501 / `#{pane_program_state}` as state source; state is read in one
   place so it can be added later (V2-40).

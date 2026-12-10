@@ -223,6 +223,8 @@ impl Shared {
         let ev = Event {
             event: "changed".into(),
             what,
+            pane: None,
+            data: None,
         };
         lock(&self.subs)
             .retain(|s| s.alive.load(Ordering::Relaxed) && s.tx.send(ev.clone()).is_ok());
@@ -503,6 +505,9 @@ impl Shared {
 
     fn dispatch(self: &Arc<Self>, conn: &Conn, call: Call) -> Result<Value, String> {
         match call {
+            Call::Watch { .. } | Call::Unwatch { .. } | Call::Keys { .. } | Call::Resize { .. } => {
+                Err("streaming panes is not built yet".into())
+            }
             Call::Snapshot => serde_json::to_value(&*self.current()).map_err(|e| e.to_string()),
             Call::Subscribe => {
                 self.subscribe(conn);

@@ -254,6 +254,24 @@ pub enum Call {
         session: String,
         section: Option<String>,
     },
+    /// ST-1: returns `PaneScreen`, then `output` events for the pane.
+    Watch {
+        pane: String,
+    },
+    Unwatch {
+        pane: String,
+    },
+    /// ST-3: `data` is base64.
+    Keys {
+        pane: String,
+        data: String,
+    },
+    /// ST-4
+    Resize {
+        pane: String,
+        cols: u16,
+        rows: u16,
+    },
     /// P-4
     Stats,
     /// A-6
@@ -275,6 +293,24 @@ pub struct Response {
 pub struct Event {
     pub event: String,
     pub what: Vec<String>,
+    /// `output` and `closed` events (ST-1, ST-5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pane: Option<String>,
+    /// `output`: base64 bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
+}
+
+/// ST-1
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PaneScreen {
+    pub pane: String,
+    pub cols: u16,
+    pub rows: u16,
+    pub cursor_x: u16,
+    pub cursor_y: u16,
+    /// `capture-pane -e -p` output (with escape sequences).
+    pub screen: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
