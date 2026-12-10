@@ -8,6 +8,7 @@ use crate::notes::{self, Note};
 use crate::paths;
 use crate::proc::RunOpts;
 use crate::store;
+use crate::stream::Streams;
 use crate::tmux;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -89,12 +90,59 @@ struct Shared {
     started: Instant,
     prs_running: AtomicBool,
     history_running: AtomicBool,
+    streams: Streams,
 }
 
 /// One client connection: where responses and events are written.
 struct Conn {
     out: Arc<Mutex<UnixStream>>,
     alive: Arc<AtomicBool>,
+    /// Pane output events (ST-1): made by the first `watch`.
+    pane_events: Mutex<PaneEvents>,
+}
+
+#[derive(Default)]
+struct PaneEvents {
+    tx: Option<mpsc::Sender<Event>>,
+    /// Not drained yet: events wait until the `watch` response is written.
+    pending: Option<mpsc::Receiver<Event>>,
+}
+
+impl Conn {
+    /// Identifies the connection in the stream registry.
+    fn id(&self) -> usize {
+        Arc::as_ptr(&self.alive) as usize
+    }
+
+    /// The channel `watch` sends output events into (ST-1).
+    fn pane_sender(&self) -> mpsc::Sender<Event> {
+        let mut g = lock(&self.pane_events);
+        if let Some(tx) = &g.tx {
+            return tx.clone();
+        }
+        let (tx, rx) = mpsc::channel();
+        g.tx = Some(tx.clone());
+        g.pending = Some(rx);
+        tx
+    }
+
+    /// Starts writing queued pane events; called after a response went out,
+    /// so a pane's first output never overtakes its `watch` answer.
+    fn flush_pane_events(&self) {
+        let Some(rx) = lock(&self.pane_events).pending.take() else {
+            return;
+        };
+        let out = Arc::clone(&self.out);
+        let alive = Arc::clone(&self.alive);
+        std::thread::spawn(move || {
+            for ev in rx {
+                if write_json(&out, &ev).is_err() {
+                    alive.store(false, Ordering::Relaxed);
+                    break;
+                }
+            }
+        });
+    }
 }
 
 // ---- starting and stopping -----------------------------------------------
@@ -163,6 +211,7 @@ pub fn serve(cfg: Config) -> Result<(), ServeError> {
 impl Shared {
     fn new(cfg: Config) -> Shared {
         let ctx = Arc::new(Ctx::new(cfg));
+        let streams = Streams::new(ctx.tmux.clone());
         Shared {
             collector: Mutex::new(Collector::new(Arc::clone(&ctx))),
             ctx,
@@ -174,6 +223,7 @@ impl Shared {
             started: Instant::now(),
             prs_running: AtomicBool::new(false),
             history_running: AtomicBool::new(false),
+            streams,
         }
     }
 
@@ -430,6 +480,7 @@ fn handle_conn(sh: Arc<Shared>, stream: UnixStream) {
     let conn = Conn {
         out: Arc::new(Mutex::new(writer)),
         alive: Arc::new(AtomicBool::new(true)),
+        pane_events: Mutex::new(PaneEvents::default()),
     };
     for line in BufReader::new(stream).lines() {
         let Ok(line) = line else { break };
@@ -446,12 +497,14 @@ fn handle_conn(sh: Arc<Shared>, stream: UnixStream) {
         if write_json(&conn.out, &resp).is_err() {
             break;
         }
+        conn.flush_pane_events();
         if stop {
             sh.stop();
             break;
         }
     }
     conn.alive.store(false, Ordering::Relaxed);
+    sh.streams.drop_conn(conn.id());
 }
 
 fn fail(id: u64, error: String) -> Response {
@@ -505,8 +558,17 @@ impl Shared {
 
     fn dispatch(self: &Arc<Self>, conn: &Conn, call: Call) -> Result<Value, String> {
         match call {
-            Call::Watch { .. } | Call::Unwatch { .. } | Call::Keys { .. } | Call::Resize { .. } => {
-                Err("streaming panes is not built yet".into())
+            Call::Watch { pane } => {
+                let screen = self.streams.watch(conn.id(), &conn.pane_sender(), &pane)?;
+                serde_json::to_value(screen).map_err(|e| e.to_string())
+            }
+            Call::Unwatch { pane } => {
+                self.streams.unwatch(conn.id(), &pane);
+                Ok(json!({}))
+            }
+            Call::Keys { pane, data } => self.streams.keys(&pane, &data).map(|()| json!({})),
+            Call::Resize { pane, cols, rows } => {
+                self.streams.resize(&pane, cols, rows).map(|()| json!({}))
             }
             Call::Snapshot => serde_json::to_value(&*self.current()).map_err(|e| e.to_string()),
             Call::Subscribe => {
@@ -1708,6 +1770,105 @@ mod tests {
             .error
             .is_some()
         );
+        assert!(c.call(Call::Stop).ok);
+        handle.join().unwrap();
+        tmux(&["kill-server"]);
+    }
+
+    #[test]
+    fn watching_a_pane_streams_output_over_the_socket() {
+        if Command::new("tmux").arg("-V").output().is_err() {
+            return;
+        }
+        let mut env = env();
+        let name = format!("atlas-stream-{}", std::process::id());
+        let tmux = |args: &[&str]| {
+            let o = Command::new("tmux")
+                .args(["-L", &name])
+                .args(args)
+                .env_remove("TMUX")
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&o.stdout).trim().to_string()
+        };
+        tmux(&[
+            "new-session",
+            "-d",
+            "-s",
+            "t",
+            "-x",
+            "90",
+            "-y",
+            "25",
+            "cat",
+        ]);
+        env.cfg.tmux_socket = Some(name.clone());
+        let handle = start(&env.cfg);
+        let mut c = Client::connect(&env.cfg.socket);
+        let r = c.call(Call::Watch { pane: "%0".into() });
+        assert!(r.ok, "{:?}", r.error);
+        let screen: model::PaneScreen = serde_json::from_value(r.result.unwrap()).unwrap();
+        assert_eq!(
+            (screen.pane.as_str(), screen.cols, screen.rows),
+            ("%0", 90, 25)
+        );
+        let typed = crate::stream::base64_encode(b"over the wire\r");
+        // `call` skips events, so write the request and read the lines here.
+        let req = Request {
+            id: 99,
+            call: Call::Keys {
+                pane: "%0".into(),
+                data: typed,
+            },
+        };
+        writeln!(c.out, "{}", serde_json::to_string(&req).unwrap()).unwrap();
+        let (mut seen, mut answered) = (Vec::new(), false);
+        while !answered || !String::from_utf8_lossy(&seen).contains("over the wire") {
+            let v = c.line().expect("a line");
+            if v.get("event").is_none() {
+                assert_eq!(
+                    (v["id"].as_u64(), v["ok"].as_bool()),
+                    (Some(99), Some(true))
+                );
+                answered = true;
+                continue;
+            }
+            assert_eq!(
+                (v["event"].as_str(), v["pane"].as_str()),
+                (Some("output"), Some("%0"))
+            );
+            seen.extend(crate::stream::base64_decode(v["data"].as_str().unwrap()).unwrap());
+        }
+        assert!(
+            c.call(Call::Keys {
+                pane: "nope".into(),
+                data: "YQ==".into()
+            })
+            .error
+            .is_some()
+        );
+        assert!(
+            c.call(Call::Resize {
+                pane: "%0".into(),
+                cols: 70,
+                rows: 20
+            })
+            .ok
+        );
+        assert_eq!(
+            tmux(&["display-message", "-p", "-t", "%0", "#{window_width}"]),
+            "70"
+        );
+        assert!(c.call(Call::Unwatch { pane: "%0".into() }).ok);
+        let mut gone = false;
+        for _ in 0..100 {
+            if tmux(&["list-clients"]).is_empty() {
+                gone = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(gone, "the control client ends with the last watch");
         assert!(c.call(Call::Stop).ok);
         handle.join().unwrap();
         tmux(&["kill-server"]);
