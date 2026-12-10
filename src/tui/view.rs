@@ -191,6 +191,12 @@ impl View {
         }
     }
 
+    /// Gives the sidebar the whole window while a review is open, so the diff
+    /// isn't squeezed into the sidebar's width; the view comes back after.
+    pub fn zoom_sidebar(&self, zoomed: bool) {
+        let _ = self.tmux.set_zoom(&self.own, zoomed);
+    }
+
     /// Gives the view's pane focus, and brings the client back to the atlas window.
     fn focus(&self, pane: &str) {
         match &self.client {

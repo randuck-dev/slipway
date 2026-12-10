@@ -168,7 +168,12 @@ impl App {
         };
         match st.key(k) {
             ReviewAction::None => {}
-            ReviewAction::Back => self.review = None,
+            ReviewAction::Back => {
+                self.review = None;
+                if let Some(v) = &self.view {
+                    v.zoom_sidebar(false);
+                }
+            }
             ReviewAction::Reload => self.reload_review(),
             ReviewAction::AddNote { file, start, end } => {
                 let title = if start == end {
@@ -221,6 +226,9 @@ impl App {
     pub fn open_review(&mut self, worktree: &str, owner: &str) {
         if let Some(st) = self.fetch_review(worktree, owner) {
             self.review = Some(st);
+            if let Some(v) = &self.view {
+                v.zoom_sidebar(true);
+            }
         }
     }
 

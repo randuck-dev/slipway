@@ -505,6 +505,16 @@ impl Tmux {
             .map(|_| ())
     }
 
+    /// Zooms or unzooms the window around `pane` (no-op when already so).
+    pub fn set_zoom(&self, pane: &str, zoomed: bool) -> Result<(), TmuxError> {
+        check_pane(pane)?;
+        let now = self.run(&["display-message", "-p", "-t", pane, "#{window_zoomed_flag}"])?;
+        if (now.trim() == "1") != zoomed {
+            self.run(&["resize-pane", "-Z", "-t", pane])?;
+        }
+        Ok(())
+    }
+
     /// Gives a pane focus in its window.
     pub fn select_pane(&self, pane: &str) -> Result<(), TmuxError> {
         check_pane(pane)?;
