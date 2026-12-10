@@ -1,0 +1,206 @@
+// The shell of the atlas GUI (spec G-1): it spawns `atlas connect` (or
+// `ssh <host> atlas connect`) and passes JSON lines both ways. It knows
+// nothing else about atlas.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::process::CommandExt;
+use std::path::PathBuf;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, State};
+
+struct Conn {
+    child: Child,
+    stdin: ChildStdin,
+}
+
+#[derive(Default)]
+struct Shell {
+    conn: Mutex<Option<Conn>>,
+    /// Bumped on every connect/disconnect, so a stale reader thread stays quiet.
+    generation: Arc<AtomicU64>,
+}
+
+fn expand_home(p: &str) -> PathBuf {
+    match (p.strip_prefix("~/"), std::env::var_os("HOME")) {
+        (Some(rest), Some(home)) => PathBuf::from(home).join(rest),
+        _ => PathBuf::from(p),
+    }
+}
+
+/// The given path, else `atlas` as the user's login shell finds it (a Finder-launched
+/// app has a minimal PATH), else the build in ~/projects/atlas-rs.
+fn find_atlas(given: Option<&str>) -> Result<PathBuf, String> {
+    if let Some(p) = given.map(str::trim).filter(|p| !p.is_empty()) {
+        let path = expand_home(p);
+        return if path.exists() {
+            Ok(path)
+        } else {
+            Err(format!("atlas not found at {p}"))
+        };
+    }
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+    if let Ok(out) = Command::new(shell)
+        .args(["-lc", "command -v atlas"])
+        .stderr(Stdio::null())
+        .output()
+    {
+        let text = String::from_utf8_lossy(&out.stdout);
+        if let Some(line) = text.lines().map(str::trim).rfind(|l| l.starts_with('/')) {
+            return Ok(PathBuf::from(line));
+        }
+    }
+    let fallback = expand_home("~/projects/atlas-rs/target/release/atlas");
+    if fallback.exists() {
+        return Ok(fallback);
+    }
+    Err("atlas not found: set its path in the settings".into())
+}
+
+fn status_ok(atlas: &PathBuf) -> bool {
+    Command::new(atlas)
+        .arg("status")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+/// Starts `atlas serve` detached when none answers, and waits up to 3 s for it.
+fn ensure_server(atlas: &PathBuf) -> Result<(), String> {
+    if status_ok(atlas) {
+        return Ok(());
+    }
+    Command::new(atlas)
+        .arg("serve")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn()
+        .map_err(|e| format!("cannot start atlas serve: {e}"))?;
+    let until = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < until {
+        if status_ok(atlas) {
+            return Ok(());
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    Err("atlas serve did not come up within 3 s".into())
+}
+
+fn close(shell: &Shell) {
+    shell.generation.fetch_add(1, Ordering::SeqCst);
+    if let Some(mut c) = shell.conn.lock().expect("conn lock").take() {
+        let _ = c.child.kill();
+        let _ = c.child.wait();
+    }
+}
+
+#[tauri::command]
+fn connect(
+    app: AppHandle,
+    shell: State<Shell>,
+    remote: Option<String>,
+    atlas_bin: Option<String>,
+) -> Result<(), String> {
+    close(&shell);
+    let remote = remote.map(|r| r.trim().to_string()).filter(|r| !r.is_empty());
+    let mut cmd = match &remote {
+        Some(host) => {
+            // For a remote host the path, when given, is the one on that host.
+            let bin = atlas_bin
+                .as_deref()
+                .map(str::trim)
+                .filter(|b| !b.is_empty())
+                .unwrap_or("atlas");
+            let mut c = Command::new("ssh");
+            c.args(["-o", "BatchMode=yes", host, bin, "connect"]);
+            c
+        }
+        None => {
+            let atlas = find_atlas(atlas_bin.as_deref())?;
+            ensure_server(&atlas)?;
+            let mut c = Command::new(atlas);
+            c.arg("connect");
+            c
+        }
+    };
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("cannot start the connection: {e}"))?;
+    let stdin = child.stdin.take().ok_or("no stdin")?;
+    let stdout = child.stdout.take().ok_or("no stdout")?;
+    let stderr = child.stderr.take().ok_or("no stderr")?;
+    let generation = shell.generation.load(Ordering::SeqCst);
+
+    let (app_out, gen_out) = (app.clone(), shell.generation.clone());
+    thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if gen_out.load(Ordering::SeqCst) != generation {
+                return;
+            }
+            let _ = app_out.emit("atlas-line", line);
+        }
+        if gen_out.load(Ordering::SeqCst) == generation {
+            let _ = app_out.emit("atlas-closed", "connection closed");
+        }
+    });
+    let (app_err, gen_err) = (app, shell.generation.clone());
+    thread::spawn(move || {
+        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            if gen_err.load(Ordering::SeqCst) != generation {
+                return;
+            }
+            let _ = app_err.emit("atlas-stderr", line);
+        }
+    });
+    *shell.conn.lock().expect("conn lock") = Some(Conn { child, stdin });
+    Ok(())
+}
+
+#[tauri::command]
+fn send(shell: State<Shell>, line: String) -> Result<(), String> {
+    let mut guard = shell.conn.lock().expect("conn lock");
+    let conn = guard.as_mut().ok_or("not connected")?;
+    conn.stdin
+        .write_all(line.trim_end_matches('\n').as_bytes())
+        .and_then(|()| conn.stdin.write_all(b"\n"))
+        .and_then(|()| conn.stdin.flush())
+        .map_err(|e| format!("write failed: {e}"))
+}
+
+#[tauri::command]
+fn disconnect(shell: State<Shell>) {
+    close(&shell);
+}
+
+/// Opens a web link in the default browser.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("only http(s) links can be opened".into());
+    }
+    Command::new("open")
+        .arg(&url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("cannot open {url}: {e}"))
+}
+
+fn main() {
+    tauri::Builder::default()
+        .manage(Shell::default())
+        .invoke_handler(tauri::generate_handler![connect, send, disconnect, open_url])
+        .run(tauri::generate_context!())
+        .expect("error while running the atlas GUI");
+}
