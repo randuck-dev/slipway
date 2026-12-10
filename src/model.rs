@@ -169,9 +169,11 @@ pub enum Call {
     /// J-1, J-2
     Jump {
         session: String,
+        client: Option<String>,
     },
     JumpPane {
         pane: String,
+        client: Option<String>,
     },
     /// J-5
     Resume {
@@ -197,10 +199,12 @@ pub enum Call {
     /// R-1: returns `Review`.
     Review {
         worktree: String,
+        owner: Option<String>,
     },
     /// R-3
     SideBySide {
         worktree: String,
+        client: Option<String>,
     },
     /// R-4
     AddNote {
