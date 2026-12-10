@@ -190,8 +190,9 @@ with the same keys where they make sense:
 
 ## Jumping in and starting work (VW-, ST-)
 
-- J-1 `⏎` on a session with a pane switches the tmux client to that pane's
-  window and pane (only real `%N` ids, VW-9).
+- J-1 `⏎` on a session shows it next to the sidebar (VW-2). Where that
+  isn't possible (VW-9), it switches the tmux client to that pane's window and
+  pane (only real `%N` ids).
 - J-2 A Claude background session opens `claude attach <id>` in a new tmux
   window. Neither pane nor background id: a warning.
 - J-3 `n` asks for a branch, makes a worktree with `wt switch -c` (else
@@ -203,6 +204,37 @@ with the same keys where they make sense:
   harness, else starts the default, in the background; it stays in the TUI.
 - J-5 `⏎` on a stopped conversation resumes it with its own harness in a new
   window named with its short id (V2-24, V2-26) and jumps there.
+
+## Session view next to the sidebar (VW-)
+
+Like nvim-atlas's live view: the session runs next to the sidebar, in the
+same tmux window, and you type into it directly.
+
+- VW-1 Local and inside tmux, the atlas window has two panes: the sidebar on
+  the left, `$ATLAS_SIDEBAR_WIDTH` columns (default 48, kept when the window
+  resizes or a view changes), and the view slot on the right. Created when the
+  TUI starts; the slot shows a placeholder ("⏎ on a session shows it here").
+- VW-2 `⏎` on a session with a pane in this tmux server swaps that pane into
+  the view slot (`swap-pane`): the real pane, so its output streams and keys
+  go straight to the harness. Its own window gets a placeholder that says
+  where the pane went. Focus moves to the view.
+- VW-3 `⏎` on another session first swaps the shown one back, then swaps the
+  new one in. `⏎` on the session already shown only focuses the view.
+- VW-4 Back to the sidebar with tmux's own pane keys (`select-pane -L`);
+  `atlas tmux-key` also prints a binding for it. The cursor stays on the
+  session's row.
+- VW-5 Background sessions (no pane): `⏎` runs the harness's attach command
+  in the view slot; switching away or quitting ends it (the session keeps
+  running).
+- VW-6 Resumed conversations (J-5), new worktrees (J-3) and untracked panes
+  open in the view the same way.
+- VW-7 Quitting the TUI swaps the shown pane back and removes the view slot.
+  If atlas died while a pane was lent, the next start swaps it back (the
+  placeholder remembers which pane it stands for).
+- VW-8 A shown session that ends (pane closed, `X`) leaves the placeholder
+  in the slot; nothing else moves.
+- VW-9 Outside tmux, or attached to a remote server (A-4), `⏎` jumps as in J-1
+  (remote: not possible, a message says so).
 
 ## Review and notes (RV-, NT-)
 
