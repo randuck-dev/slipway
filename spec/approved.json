@@ -1,0 +1,145 @@
+{
+  "schema": "rust-anything/spec-approved@1",
+  "cases": {
+    "harness-claude-short-id": {
+      "hash": "836350039cb5cd9e28419185043077ca6c47a0a2be2ec0c97c40c4b0931cd15b",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "harness-claude-start": {
+      "hash": "a702bb7c2d0de841ef69bd3c88798ef14ac87d5aa9baa3a0b43808435c461e02",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "harness-list": {
+      "hash": "268c17c72d118aaed7b405dff0d7ab79fbf3c38e2b6ecf76b442cdac0bfda9bd",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "harness-pi-continue": {
+      "hash": "19c80371b4f21a69ea65e1212fcc9ceb79750567befcfbcc54a3405ecf1588d9",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "harness-pi-resume": {
+      "hash": "9944f18e73f534af2139e9c32a202117360ff60bfe79610e0b6fa1b7c6e179f2",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "harness-pi-short-id": {
+      "hash": "6e9f5800f5eea32f7810c71fad111d79e1fe4d616c814521b8002326a54474b3",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "harness-unknown": {
+      "hash": "9a9c76465b44cad09d2b83930e49f6ce7e83859fdd7bb5ef62681c983c207dbe",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "history-no-folders": {
+      "hash": "12102dce2bd51b619f49ae3c38676d63754c7f3f904376a40d2bae5890be8fb4",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "history-titles": {
+      "hash": "09275192c00b8e696f01dd581cff2aa9944ebd46b6748b2a90417573a01eb97a",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "hook-claude-bad-input-exit-0": {
+      "hash": "7bdcf9b2be0042ee3ca4dd26778882a10e65bbeebc2269b5d348d1f45fe51b0a",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "hook-claude-idle-prompt-ignored": {
+      "hash": "c84eea0cb4a0c264ccc64fb01908541bfd1cbda230cdfd1fb3c9ee1d5f8fe2ef",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "hook-claude-prompt-is-title": {
+      "hash": "dfa7b8f8ddc81cea313c875716de3f5041442562a311143fd80043b94975d22d",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "hook-claude-session-end": {
+      "hash": "c7cd5a51f12ded996cf43386299164dd57fafb7c8b886a92b9f18490f3be0de7",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "hook-claude-stop": {
+      "hash": "d594575cd857651d2dc776a4fabad1a229f5275788a3dc0132020a9575a92d32",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "hook-claude-title-from-transcript": {
+      "hash": "e632f1ee72be3455fc127feb697401673ba09bdaaa762ccc1417d4be5e5490b8",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "notes-message": {
+      "hash": "736043bd1720735703fa8a9f16be982816c2455a7d782e8e28891f3849bf0aed",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "notes-message-none": {
+      "hash": "4a426be6a870fc2a8188879e1a8b328c40737984f5044a1c45a181e178036c89",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "parse-diff-comment-lines": {
+      "hash": "d694d65d203ba0c818089210f6e1660c616d292493111622490fcbcc0182f2cd",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "parse-diff-empty": {
+      "hash": "7e9f34c90972f03e911bc8acfe47256e67b0f6c77bea1add9b085401cf19600f",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "parse-diff-quoted-noprefix-rename-delete": {
+      "hash": "d27e1412836442b524af44f9d57cb8ba0ae20f48486df3437cf76f9b0d10abaa",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "parse-prs": {
+      "hash": "9bb4228e253fad4d21ae9e340a5604e86f4ce2778744b5b78985dddc2b9df394",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "parse-prs-empty": {
+      "hash": "fefd4fabb8a26d3c554c8f7d023fe7979a0518c06cf7443ae7f5de4f85dc393f",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "parse-prs-invalid": {
+      "hash": "42f22a8dd06e40a2000b3d1e9102251affca45d5513e49f5937b03b73e4e5ec6",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "report-bad-state": {
+      "hash": "0ff167bccbc686698a1a81ca0f61005e7ff5e1435348ddf1f6fd0d42c34e1937",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "report-default-harness-claude": {
+      "hash": "2242113181fd3e4b063d1710c698a4f439e2bba10f62426fe3836012409519e0",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "report-edit-outside-repo-not-touched": {
+      "hash": "2fd6f4a25608f0d81456d623b6ef848ba64516d310210a20a43c7c900b208fea",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "report-ended-removes": {
+      "hash": "6d23f9f6465d32852a4c22efb9b16cc9c7bd7e4dd6693118b3bc30402e0abf56",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "report-invalid-json": {
+      "hash": "b47f646047665ec130448287e6d389ae4586e4975134e6b34ef1bf172b8582a1",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "report-missing-session-id": {
+      "hash": "4c77e1fe5ca6002ea6c52dccd4b52cca0d7038c457f33ce65e55647343efb758",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "report-since-kept-same-state": {
+      "hash": "b50ddadbd49e121ac7917327c323aa2d620de7b90b84081b06bac073c128d23d",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "report-since-reset-new-state": {
+      "hash": "28a21826cd90e8a8e7481884056bda85b18e41911a8dcf7594549574dc9b0197",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "report-writes-session": {
+      "hash": "d12a2d27e662c41ae06248d8d7d2a74add58e87a2cee5be6942f4727499dac16",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "sessions-empty": {
+      "hash": "258a0dbabb511cf969998acb8137450fb9a90488c89f0969d2f96d7572841fac",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "sessions-sorted": {
+      "hash": "e598ad8ca5c29e205e4e4513569cbdd1ed82688bb4f8e2383b7846193f70fc22",
+      "at": "2026-12-10T15:43:46Z"
+    },
+    "unknown-command": {
+      "hash": "6afe458b7a3b1187ca45413cf874167ece26045ff30594770608ade3270b9ff2",
+      "at": "2026-12-10T15:43:46Z"
+    }
+  }
+}
