@@ -152,6 +152,10 @@ pub struct Request {
 /// `notes::idle_id(worktree)` for an idle worktree (R-5).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "method", content = "params", rename_all = "snake_case")]
+///
+/// `client`: the TUI's tmux client name (`#{client_name}`). Actions that
+/// open or jump to a window switch that client; new windows go into its
+/// tmux session. None: open in the background only.
 pub enum Call {
     Snapshot,
     /// Start streaming `Event`s on this connection; polling runs while any client is subscribed (A-5).
@@ -174,18 +178,21 @@ pub enum Call {
         harness: String,
         id: String,
         cwd: String,
+        client: Option<String>,
     },
     /// J-4 (continue) and C: harness None = the worktree's last harness, else the default.
     Start {
         worktree: String,
         harness: Option<String>,
         new_conversation: bool,
+        client: Option<String>,
     },
     /// J-3
     NewWorktree {
         repo: String,
         branch: String,
         harness: Option<String>,
+        client: Option<String>,
     },
     /// R-1: returns `Review`.
     Review {
