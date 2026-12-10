@@ -246,8 +246,9 @@ What a client that can't show tmux panes itself needs (the GUI, a remote TUI).
   "data":"<base64 bytes>"}`. `unwatch {pane}` stops them; closing the
   connection stops all of its watches.
 - ST-2 The server reads output through one tmux control-mode client per tmux
-  session that has a watched pane (`tmux -C attach -f ignore-size,read-only`),
-  so watching never resizes anyone's windows. It ends when nothing in that
+  session that has a watched pane (`tmux -C attach -f ignore-size`), so
+  watching never resizes anyone's windows. Not `read-only`: tmux then treats
+  that client as the invoker of other tmux commands and refuses `send-keys`. It ends when nothing in that
   session is watched any more.
 - ST-3 `keys {pane, data}` sends the base64 bytes to the pane as typed
   (`send-keys -H`), only to real `%N` panes.
