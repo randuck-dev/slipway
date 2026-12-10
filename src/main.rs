@@ -15,6 +15,7 @@ mod prs;
 mod server;
 mod sessions;
 mod store;
+mod stream;
 mod tmux;
 mod tui;
 

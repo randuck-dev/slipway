@@ -1,6 +1,7 @@
 //! tmux and ps (spec J-1 … J-5, R-7, S-3): panes, harness processes,
 //! jumping, windows by id, bracketed paste.
 use crate::harness;
+use crate::model::PaneScreen;
 use crate::proc::{Output, RunError, RunOpts, Runner};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
@@ -123,6 +124,20 @@ pub fn parse_view_panes(text: &str) -> Vec<ViewPane> {
             })
         })
         .collect()
+}
+
+/// Parses `#{pane_width} #{pane_height} #{cursor_x} #{cursor_y}` (ST-1).
+pub fn parse_geometry(text: &str) -> Option<(u16, u16, u16, u16)> {
+    let mut it = text.split_whitespace().map(|n| n.parse::<u16>().ok());
+    let v = (it.next()??, it.next()??, it.next()??, it.next()??);
+    it.next().is_none().then_some(v)
+}
+
+/// Joins `capture-pane` lines with `\r\n` and drops the final line break, so
+/// a terminal emulator ends up with the cursor on the last line (ST-1).
+pub fn screen_text(capture: &str) -> String {
+    let body = capture.strip_suffix('\n').unwrap_or(capture);
+    body.replace('\n', "\r\n")
 }
 
 /// A real tmux pane id: `%` and digits (J-1, VW-9).
@@ -406,6 +421,84 @@ impl Tmux {
     pub fn close_pane(&self, pane: &str) -> Result<(), TmuxError> {
         check_pane(pane)?;
         self.run(&["kill-pane", "-t", pane]).map(|_| ())
+    }
+
+    /// The command for a control-mode client of a tmux session (ST-2):
+    /// `ignore-size` keeps it from ever resizing a window. It is not
+    /// `read-only`: tmux lets commands from other processes (`send-keys`,
+    /// `new-window`) pick the attached client as theirs and would refuse
+    /// them all; atlas never writes to its stdin. Piped stdin and stdout; the
+    /// caller spawns it.
+    pub fn control_command(&self, session: &str) -> std::process::Command {
+        let mut cmd = std::process::Command::new("tmux");
+        if let Some(s) = &self.socket {
+            cmd.args(["-L", s]);
+        }
+        cmd.args(["-C", "attach", "-t", session, "-f", "ignore-size"]);
+        cmd.env_remove("TMUX");
+        for (k, v) in &self.env {
+            cmd.env(k, v);
+        }
+        cmd.stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null());
+        cmd
+    }
+
+    /// The id (`$N`) of the session a pane lives in (ST-1).
+    pub fn pane_session(&self, pane: &str) -> Result<String, TmuxError> {
+        check_pane(pane)?;
+        let out = self.run(&["display-message", "-p", "-t", pane, "#{session_id}"])?;
+        Ok(out.trim().to_string())
+    }
+
+    /// Size, cursor and current screen of a pane (ST-1). The screen is
+    /// `capture-pane -e -p` with lines joined by `\r\n`, ready for a terminal emulator.
+    pub fn pane_screen(&self, pane: &str) -> Result<PaneScreen, TmuxError> {
+        check_pane(pane)?;
+        let geo = self.run(&[
+            "display-message",
+            "-p",
+            "-t",
+            pane,
+            "#{pane_width} #{pane_height} #{cursor_x} #{cursor_y}",
+        ])?;
+        let capture = self.run(&["capture-pane", "-e", "-p", "-t", pane])?;
+        let (cols, rows, cursor_x, cursor_y) = parse_geometry(&geo)
+            .ok_or_else(|| TmuxError::Failed(format!("tmux: unexpected size {geo:?}")))?;
+        Ok(PaneScreen {
+            pane: pane.to_string(),
+            cols,
+            rows,
+            cursor_x,
+            cursor_y,
+            screen: screen_text(&capture),
+        })
+    }
+
+    /// Types raw bytes into a pane, as `send-keys -H` in chunks (ST-3).
+    pub fn send_bytes(&self, pane: &str, bytes: &[u8]) -> Result<(), TmuxError> {
+        check_pane(pane)?;
+        for chunk in bytes.chunks(256) {
+            let hex: Vec<String> = chunk.iter().map(|b| format!("{b:02x}")).collect();
+            let mut args = vec!["send-keys", "-t", pane, "-H"];
+            args.extend(hex.iter().map(String::as_str));
+            self.run(&args)?;
+        }
+        Ok(())
+    }
+
+    /// Resizes the window a pane is in (ST-4).
+    pub fn resize_pane_window(&self, pane: &str, cols: u16, rows: u16) -> Result<(), TmuxError> {
+        check_pane(pane)?;
+        let window = self.run(&["display-message", "-p", "-t", pane, "#{window_id}"])?;
+        let window = window.trim();
+        if !is_window_id(window) {
+            return Err(TmuxError::Failed(format!("tmux: no window for {pane}")));
+        }
+        let (x, y) = (cols.max(1).to_string(), rows.max(1).to_string());
+        self.run(&["resize-window", "-t", window, "-x", &x, "-y", &y])
+            .map(|_| ())
     }
 
     /// Every pane with what the session view needs to know about it (VW-1 … VW-8).
@@ -839,6 +932,41 @@ mod tests {
             s.tmux.split_beside("main:0", &sh("true")).is_err(),
             "only pane ids"
         );
+    }
+
+    #[test]
+    fn parses_geometry_and_joins_screen_lines() {
+        assert_eq!(parse_geometry("80 24 3 5\n"), Some((80, 24, 3, 5)));
+        assert_eq!(parse_geometry("80 24 3"), None);
+        assert_eq!(parse_geometry("80 24 3 5 6"), None);
+        assert_eq!(parse_geometry("a b c d"), None);
+        assert_eq!(screen_text("a\n\nb\n"), "a\r\n\r\nb");
+        assert_eq!(screen_text(""), "");
+    }
+
+    #[test]
+    fn screen_keys_and_resize_helpers() {
+        let s = server!();
+        let pane = "%0";
+        s.tmux.send_bytes(pane, b"hello\r").unwrap();
+        assert!(s.wait_for(pane, "hello"));
+        let screen = s.tmux.pane_screen(pane).unwrap();
+        assert_eq!((screen.cols, screen.rows), (100, 30));
+        assert!(
+            screen.screen.starts_with("hello\r\nhello"),
+            "{:?}",
+            screen.screen
+        );
+        assert_eq!(s.tmux.pane_session(pane).unwrap(), "$0");
+        s.tmux.resize_pane_window(pane, 60, 20).unwrap();
+        let screen = s.tmux.pane_screen(pane).unwrap();
+        assert_eq!((screen.cols, screen.rows), (60, 20));
+        assert!(s.tmux.send_bytes("main:0", b"x").is_err());
+        assert!(s.tmux.pane_screen("bogus").is_err());
+        let mut cmd = s.tmux.control_command("$0");
+        let dbg = format!("{cmd:?}");
+        assert!(dbg.contains("ignore-size"), "{dbg}");
+        let _ = cmd.spawn().map(|mut c| c.kill());
     }
 
     #[test]
