@@ -40,7 +40,9 @@ export function App() {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; row: number } | null>(null);
   const [msg, setMsg] = useState<Msg | null>(null);
-  const [fit, setFit] = useState(false);
+  // Fill the window with the session by default; the choice is remembered.
+  const [fit, setFitState] = useState(() => localStorage.getItem("atlas.fit") !== "0");
+  const setFit = (f: boolean) => { localStorage.setItem("atlas.fit", f ? "1" : "0"); setFitState(f); };
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   const [notesTick, setNotesTick] = useState(0);
   const [width, setWidth] = useState(() => Number(localStorage.getItem("atlas.sidebarWidth")) || 340);
@@ -320,7 +322,8 @@ export function App() {
       <div className={"splitter" + (drag ? " drag" : "")} onMouseDown={startDrag} />
       <div className="main">
         <MainPane view={view} client={client} fit={fit} setFit={setFit} notesTick={notesTick} say={say}
-          close={() => { setView({ mode: "none" }); treeRef.current?.focus(); }} />
+          close={() => { setView({ mode: "none" }); treeRef.current?.focus(); }}
+          leave={() => treeRef.current?.focus()} />
       </div>
       {menu && rows[menu.row] && <ContextMenu x={menu.x} y={menu.y} items={actionsFor(rows[menu.row])} onPick={(id) => void act(id, rows[menu.row])} onClose={() => setMenu(null)} />}
       {dialog?.t === "prompt" && <PromptDialog {...dialog} onClose={closeDialog} />}
@@ -333,7 +336,7 @@ export function App() {
   );
 }
 
-function MainPane(p: { view: View; client: AtlasClient | null; fit: boolean; setFit: (f: boolean) => void; notesTick: number; say: (k: "info" | "warn", t: string) => void; close: () => void }) {
+function MainPane(p: { view: View; client: AtlasClient | null; fit: boolean; setFit: (f: boolean) => void; notesTick: number; say: (k: "info" | "warn", t: string) => void; close: () => void; leave: () => void }) {
   const v = p.view;
   if (v.mode === "none" || !p.client) {
     return <div className="placeholder"><div><div className="big">atlas</div>⏎ on a session shows it here. ⏎ on a worktree opens its review.</div></div>;
@@ -354,9 +357,10 @@ function MainPane(p: { view: View; client: AtlasClient | null; fit: boolean; set
     <>
       <div className="main-head"><span className="name">{v.label}</span><span className="muted">{v.pane}</span><span className="sp" />
         <div className="tools">
+          <span className="subtle" title="Back to the sidebar">⌃q sidebar</span>
           <label className="subtle" title="Resize the pane to this window instead of scaling the font"><input type="checkbox" checked={p.fit} onChange={(e) => p.setFit(e.target.checked)} /> fit pane to window</label>
         </div></div>
-      <TermView key={v.pane} client={p.client} pane={v.pane} fit={p.fit} onClosed={() => {}} />
+      <TermView key={v.pane} client={p.client} pane={v.pane} fit={p.fit} onClosed={() => {}} onLeave={p.leave} />
     </>
   );
 }

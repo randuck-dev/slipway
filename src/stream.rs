@@ -142,6 +142,9 @@ fn split_pane(rest: &[u8], extended: bool) -> Line {
     }
 }
 
+/// How often a changing pane is redrawn for its watchers (at most).
+const FRAME_EVERY: Duration = Duration::from_millis(40);
+
 // ---- the registry ------------------------------------------------------------
 
 struct Sub {
@@ -188,6 +191,13 @@ struct State {
     /// By session id.
     controls: HashMap<String, Control>,
     next_id: u64,
+    /// Watched panes that changed since their last frame.
+    dirty: std::collections::HashSet<String>,
+    /// Size of the last frame sent per pane, to resize clients on change.
+    sizes: HashMap<String, (u16, u16)>,
+    /// Panes whose window a client resized (ST-4): given back their own size
+    /// when nobody watches them any more.
+    resized: std::collections::HashSet<String>,
 }
 
 impl State {
@@ -226,9 +236,31 @@ pub struct Streams {
 
 impl Streams {
     pub fn new(tmux: Tmux) -> Streams {
-        Streams {
+        let s = Streams {
             tmux,
             state: Arc::new(Mutex::new(State::default())),
+        };
+        let frames = s.clone();
+        std::thread::spawn(move || frames.frame_loop());
+        s
+    }
+
+    /// Sends what tmux has rendered, not the raw output: a program's raw
+    /// output only draws right on a terminal in exactly its state, and a
+    /// client that starts from a snapshot isn't. At most one frame per pane
+    /// every FRAME_EVERY.
+    fn frame_loop(&self) {
+        loop {
+            std::thread::sleep(FRAME_EVERY);
+            let panes: Vec<String> = lock(&self.state).dirty.drain().collect();
+            for pane in panes {
+                let Ok(frame) = self.tmux.pane_frame(&pane) else {
+                    continue;
+                };
+                let size = (frame.cols, frame.rows);
+                let resized = lock(&self.state).sizes.insert(pane.clone(), size) != Some(size);
+                self.send_output(&pane, &frame.to_bytes(resized));
+            }
         }
     }
 
@@ -309,6 +341,19 @@ impl Streams {
             && let Some(w) = st.watches.remove(pane)
         {
             st.reap(&w.session);
+            self.release(&mut st, std::slice::from_ref(&pane.to_string()));
+        }
+    }
+
+    /// Panes nobody watches any more: a window a client resized gets tmux's
+    /// automatic size back (ST-4), and its frame state is forgotten.
+    fn release(&self, st: &mut State, panes: &[String]) {
+        for p in panes {
+            st.sizes.remove(p);
+            st.dirty.remove(p);
+            if st.resized.remove(p) {
+                let _ = self.tmux.resize_pane_window(p, 0, 0);
+            }
         }
     }
 
@@ -324,11 +369,12 @@ impl Streams {
             .filter(|(_, w)| w.subs.is_empty())
             .map(|(p, _)| p.clone())
             .collect();
-        for p in empty {
-            if let Some(w) = st.watches.remove(&p) {
+        for p in &empty {
+            if let Some(w) = st.watches.remove(p) {
                 st.reap(&w.session);
             }
         }
+        self.release(&mut st, &empty);
     }
 
     /// ST-3: types base64 bytes into a pane.
@@ -341,16 +387,32 @@ impl Streams {
 
     /// ST-4: resizes the pane's window.
     pub fn resize(&self, pane: &str, cols: u16, rows: u16) -> Result<(), String> {
+        {
+            let mut st = lock(&self.state);
+            if cols == 0 && rows == 0 {
+                st.resized.remove(pane);
+            } else {
+                st.resized.insert(pane.to_string());
+            }
+        }
         self.tmux
             .resize_pane_window(pane, cols, rows)
             .map_err(|e| e.to_string())
     }
 
-    /// Sends output to the watchers of a pane; drops those that went away.
+    /// A watched pane printed something: draw a new frame of it soon.
     fn output(&self, pane: &str, data: &[u8]) {
         if data.is_empty() {
             return;
         }
+        let mut st = lock(&self.state);
+        if st.watches.contains_key(pane) {
+            st.dirty.insert(pane.to_string());
+        }
+    }
+
+    /// Sends bytes to the watchers of a pane; drops those that went away.
+    fn send_output(&self, pane: &str, data: &[u8]) {
         let ev = Event {
             event: "output".into(),
             what: vec![],

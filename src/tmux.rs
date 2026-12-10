@@ -140,6 +140,45 @@ pub fn screen_text(capture: &str) -> String {
     body.replace('\n', "\r\n")
 }
 
+/// A pane as tmux has rendered it (ST-1).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Frame {
+    pub cols: u16,
+    pub rows: u16,
+    pub cursor_x: u16,
+    pub cursor_y: u16,
+    pub cursor_shown: bool,
+    pub lines: Vec<String>,
+}
+
+impl Frame {
+    /// Bytes that repaint a terminal of this size with this frame, whatever
+    /// it showed before: a resize when the size changed (`CSI 8 t`), then
+    /// each row cleared and written at its own position, then the cursor.
+    pub fn to_bytes(&self, resize: bool) -> Vec<u8> {
+        let mut s = String::with_capacity(self.lines.iter().map(|l| l.len() + 16).sum());
+        if resize {
+            s.push_str(&format!("\x1b[8;{};{}t", self.rows, self.cols));
+        }
+        s.push_str("\x1b[?25l");
+        for row in 0..self.rows as usize {
+            s.push_str(&format!("\x1b[{};1H\x1b[0m\x1b[2K", row + 1));
+            if let Some(line) = self.lines.get(row) {
+                s.push_str(line);
+            }
+        }
+        s.push_str(&format!(
+            "\x1b[0m\x1b[{};{}H",
+            self.cursor_y + 1,
+            self.cursor_x + 1
+        ));
+        if self.cursor_shown {
+            s.push_str("\x1b[?25h");
+        }
+        s.into_bytes()
+    }
+}
+
 /// A real tmux pane id: `%` and digits (J-1, VW-9).
 pub fn is_pane_id(s: &str) -> bool {
     s.strip_prefix('%')
@@ -476,6 +515,45 @@ impl Tmux {
         })
     }
 
+    /// One rendered frame of a pane, in a single tmux call: its size, cursor
+    /// and whether the cursor shows, then every row with trailing spaces kept
+    /// (so background colours reach the edge).
+    pub fn pane_frame(&self, pane: &str) -> Result<Frame, TmuxError> {
+        check_pane(pane)?;
+        let out = self.run(&[
+            "display-message",
+            "-p",
+            "-t",
+            pane,
+            "#{pane_width} #{pane_height} #{cursor_x} #{cursor_y} #{cursor_flag}",
+            ";",
+            "capture-pane",
+            "-e",
+            "-p",
+            "-N",
+            "-t",
+            pane,
+        ])?;
+        let (head, body) = out.split_once('\n').unwrap_or((out.as_str(), ""));
+        let nums: Vec<u16> = head
+            .split_whitespace()
+            .filter_map(|n| n.parse().ok())
+            .collect();
+        let [cols, rows, cursor_x, cursor_y, flag] = nums[..] else {
+            return Err(TmuxError::Failed(format!(
+                "tmux: unexpected frame {head:?}"
+            )));
+        };
+        Ok(Frame {
+            cols,
+            rows,
+            cursor_x,
+            cursor_y,
+            cursor_shown: flag != 0,
+            lines: body.lines().map(str::to_string).collect(),
+        })
+    }
+
     /// Types raw bytes into a pane, as `send-keys -H` in chunks (ST-3).
     pub fn send_bytes(&self, pane: &str, bytes: &[u8]) -> Result<(), TmuxError> {
         check_pane(pane)?;
@@ -495,6 +573,10 @@ impl Tmux {
         let window = window.trim();
         if !is_window_id(window) {
             return Err(TmuxError::Failed(format!("tmux: no window for {pane}")));
+        }
+        if cols == 0 && rows == 0 {
+            // Back to tmux's own sizing (ST-4).
+            return self.run(&["resize-window", "-A", "-t", window]).map(|_| ());
         }
         let (x, y) = (cols.max(1).to_string(), rows.max(1).to_string());
         self.run(&["resize-window", "-t", window, "-x", &x, "-y", &y])

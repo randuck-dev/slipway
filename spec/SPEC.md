@@ -32,6 +32,9 @@ server on another machine, can come later without changing the server.
   stdin/stdout to the local socket; `atlas --remote <ssh-host>` runs
   `ssh <ssh-host> atlas connect` and speaks the same protocol through it. No
   extra port or auth: SSH is the auth.
+- A-7 A client (the TUI, `atlas connect`) that finds a server built before
+  itself, or one too old to say (`stats` has no `build`), stops it and starts
+  its own build's server, and says so.
 - A-6 `atlas stop` asks the server to exit; `atlas status` says whether one runs.
 - A-5 No polling in the client. The server polls only while at least one
   client is subscribed, except reading facts files (cheap).
@@ -254,6 +257,7 @@ What a client that can't show tmux panes itself needs (the GUI, a remote TUI).
   (`send-keys -H`), only to real `%N` panes.
 - ST-4 `resize {pane, cols, rows}` resizes the pane's window to fit a client
   that shows it alone (optional for clients; the TUI view never uses it).
+  `cols` and `rows` 0 give the window back tmux's automatic size.
 - ST-5 A watched pane that closes sends `{"event":"closed","what":[],"pane":"%3"}`.
 
 ## GUI (G-)

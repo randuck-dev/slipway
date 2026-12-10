@@ -1323,6 +1323,7 @@ impl Shared {
             .collect();
         json!({
             "pid": std::process::id(),
+            "build": paths::build(),
             "uptime_s": self.started.elapsed().as_secs(),
             "cpu_s": self.own_cpu(),
             "subscribers": lock(&self.subs).iter().filter(|s| s.alive.load(Ordering::Relaxed)).count(),
@@ -1335,7 +1336,7 @@ impl Shared {
 // ---- the small clients: stop, status, stats, connect ---------------------------------------
 
 /// Sends one request and reads its response.
-fn call_once(socket: &Path, call: Call) -> Result<Response, String> {
+pub(crate) fn call_once(socket: &Path, call: Call) -> Result<Response, String> {
     let mut s = UnixStream::connect(socket).map_err(err)?;
     s.set_read_timeout(Some(Duration::from_secs(30)))
         .map_err(err)?;
@@ -1383,6 +1384,9 @@ pub fn cmd_status() -> i32 {
 /// `atlas connect`: stdin/stdout ↔ the socket (spec A-4). Ends when either side closes.
 pub fn cmd_connect() -> i32 {
     let socket = paths::socket();
+    if let Ok(Some(note)) = crate::client::replace_older_server(&socket) {
+        eprintln!("atlas: {note}");
+    }
     let Ok(stream) = UnixStream::connect(&socket) else {
         return no_server(&socket);
     };

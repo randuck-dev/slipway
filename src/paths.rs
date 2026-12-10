@@ -33,6 +33,11 @@ pub fn socket() -> PathBuf {
         .unwrap_or_else(|| home().join(".cache/atlas/atlas.sock"))
 }
 
+/// When this binary was built (unix seconds), for spotting an older server (A-7).
+pub fn build() -> u64 {
+    env!("ATLAS_BUILD").parse().unwrap_or(0)
+}
+
 pub fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

@@ -16,7 +16,7 @@ export function screenToTerminal(s: PaneScreen): string {
   return "\x1b[0m\x1b[2J\x1b[H" + body + "\x1b[0m" + `\x1b[${s.cursor_y + 1};${s.cursor_x + 1}H`;
 }
 
-export function TermView({ client, pane, fit, onClosed }: { client: AtlasClient; pane: string; fit: boolean; onClosed: () => void }) {
+export function TermView({ client, pane, fit, onClosed, onLeave }: { client: AtlasClient; pane: string; fit: boolean; onClosed: () => void; onLeave: () => void }) {
   const wrap = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const sizeRef = useRef<{ cols: number; rows: number } | null>(null);
@@ -58,6 +58,8 @@ export function TermView({ client, pane, fit, onClosed }: { client: AtlasClient;
     const term = new Terminal({
       cols: 80, rows: 24, fontFamily: FONT, fontSize: 13, theme: THEME, cursorBlink: true,
       scrollback: 0, allowProposedApi: true, convertEol: false,
+      // Frames from the server start with CSI 8 t when the pane's size changed.
+      windowOptions: { setWinSizeChars: true },
     });
     termRef.current = term;
     term.open(wrap.current!);
@@ -72,6 +74,16 @@ export function TermView({ client, pane, fit, onClosed }: { client: AtlasClient;
         onClosed();
       }
     });
+    // ⌃q leaves the session for the sidebar, as in nvim-atlas; every other key goes to the session.
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.type === "keydown" && e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === "q") {
+        e.preventDefault();
+        onLeave();
+        return false;
+      }
+      return true;
+    });
+    const resized = term.onResize(() => layout());
     const typed = term.onData((d) => void client.request({ method: "keys", params: { pane, data: textToBase64(d) } }).catch(() => {}));
     client.request<PaneScreen>({ method: "watch", params: { pane } })
       .then((scr) => {
@@ -94,7 +106,10 @@ export function TermView({ client, pane, fit, onClosed }: { client: AtlasClient;
       alive = false;
       off();
       typed.dispose();
+      resized.dispose();
       ro.disconnect();
+      // Give the session's tmux window its own size back (ST-4).
+      if (fitRef.current) void client.request({ method: "resize", params: { pane, cols: 0, rows: 0 } }).catch(() => {});
       void client.request({ method: "unwatch", params: { pane } }).catch(() => {});
       term.dispose();
       termRef.current = null;
@@ -105,7 +120,10 @@ export function TermView({ client, pane, fit, onClosed }: { client: AtlasClient;
   useEffect(() => {
     const term = termRef.current;
     if (!term) return;
-    if (!fit && sizeRef.current) term.resize(sizeRef.current.cols, sizeRef.current.rows);
+    if (!fit) {
+      void client.request({ method: "resize", params: { pane, cols: 0, rows: 0 } }).catch(() => {});
+      if (sizeRef.current) term.resize(sizeRef.current.cols, sizeRef.current.rows);
+    }
     layout();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fit]);

@@ -56,6 +56,9 @@ impl Conn {
     /// Connect to the local server, starting it when none answers (spec A-3, E-2).
     pub fn connect_local() -> Result<Conn, String> {
         let path = paths::socket();
+        if let Some(note) = replace_older_server(&path)? {
+            eprintln!("atlas: {note}");
+        }
         let first = UnixStream::connect(&path);
         let stream = match first {
             Ok(s) => s,
@@ -152,6 +155,33 @@ fn route(reader: impl Read, pending: &Pending, events: &Sender<Event>) {
     }
     // Closed: dropping the senders wakes every waiting request.
     lock(pending).clear();
+}
+
+/// A server built before this binary (or too old to say) is stopped and this
+/// binary's server started instead (spec A-7). Returns what was done, if anything.
+pub fn replace_older_server(path: &std::path::Path) -> Result<Option<String>, String> {
+    let Ok(resp) = crate::server::call_once(path, Call::Stats) else {
+        return Ok(None); // no server: nothing to replace
+    };
+    let theirs = resp
+        .result
+        .as_ref()
+        .and_then(|v| v.get("build"))
+        .and_then(|b| b.as_u64())
+        .unwrap_or(0);
+    if theirs >= paths::build() {
+        return Ok(None);
+    }
+    let _ = crate::server::call_once(path, Call::Stop);
+    let deadline = Instant::now() + START_WAIT;
+    while UnixStream::connect(path).is_ok() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    start_server()?;
+    wait_for_socket(path)?;
+    Ok(Some(
+        "the running server was an older build; restarted it".to_string(),
+    ))
 }
 
 /// Start `atlas serve` detached, in its own process group (spec A-3).
