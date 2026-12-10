@@ -1,0 +1,58 @@
+[
+  {
+    "branch": "feat/merged",
+    "number": 1,
+    "url": "https://github.com/o/r/pull/1",
+    "kind": "merged",
+    "ci": "passing"
+  },
+  {
+    "branch": "feat/closed",
+    "number": 2,
+    "url": "https://github.com/o/r/pull/2",
+    "kind": "closed",
+    "ci": "none"
+  },
+  {
+    "branch": "feat/draft",
+    "number": 3,
+    "url": "https://github.com/o/r/pull/3",
+    "kind": "draft",
+    "ci": "failing"
+  },
+  {
+    "branch": "feat/approved",
+    "number": 4,
+    "url": "https://github.com/o/r/pull/4",
+    "kind": "approved",
+    "ci": "passing"
+  },
+  {
+    "branch": "feat/changes",
+    "number": 5,
+    "url": "https://github.com/o/r/pull/5",
+    "kind": "changes_requested",
+    "ci": "pending"
+  },
+  {
+    "branch": "feat/review",
+    "number": 6,
+    "url": "https://github.com/o/r/pull/6",
+    "kind": "in_review",
+    "ci": "failing"
+  },
+  {
+    "branch": "feat/status-fail",
+    "number": 7,
+    "url": "https://github.com/o/r/pull/7",
+    "kind": "in_review",
+    "ci": "failing"
+  },
+  {
+    "branch": "feat/status-ok",
+    "number": 8,
+    "url": "https://github.com/o/r/pull/8",
+    "kind": "in_review",
+    "ci": "failing"
+  }
+]

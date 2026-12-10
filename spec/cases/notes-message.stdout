@@ -1,0 +1,6 @@
+## app.fix-login
+- src/login.rs:12: use the session cookie here
+- README.md:1-2: mention the new flag
+
+## lib.auth
+- src/token.rs:3-8: this can panic

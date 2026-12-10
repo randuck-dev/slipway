@@ -1,0 +1,1 @@
+{"session_id":"s6","state":"working","cwd":"/nonexistent/p","edited":["/nonexistent/other/file.txt"],"commands":["cd /nonexistent/x && ls"]}

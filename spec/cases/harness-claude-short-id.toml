@@ -1,0 +1,4 @@
+bin.name = "atlas"
+args = ["harness","claude","short-id","01daa236-68c8-4a88-8b1a-2ab7efd285dc"]
+status.code = 0
+fs.sandbox = true

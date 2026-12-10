@@ -1,0 +1,5 @@
+{"type":"user","cwd":"/p/one","sessionId":"aaaaaa11-0000-0000-0000-000000000001","message":{"role":"user","content":"first"}}
+{"type":"last-prompt","lastPrompt":"first"}
+{"type":"ai-title","aiTitle":"Claude's title"}
+{"type":"custom-title","customTitle":"Renamed once"}
+{"type":"custom-title","customTitle":"Renamed twice"}

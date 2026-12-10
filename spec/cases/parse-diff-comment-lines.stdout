@@ -1,0 +1,47 @@
+[
+  {
+    "path": "init.lua",
+    "old_path": null,
+    "status": "M",
+    "added": 1,
+    "removed": 1,
+    "hunks": [
+      {
+        "old_start": 1,
+        "new_start": 1,
+        "lines": [
+          {
+            "kind": " ",
+            "old": 1,
+            "new": 1,
+            "text": "local M = {}"
+          },
+          {
+            "kind": "-",
+            "old": 2,
+            "new": null,
+            "text": "-- old comment"
+          },
+          {
+            "kind": "+",
+            "old": null,
+            "new": 2,
+            "text": "++ new line that starts with plus plus"
+          },
+          {
+            "kind": " ",
+            "old": 3,
+            "new": 3,
+            "text": "return M"
+          },
+          {
+            "kind": " ",
+            "old": 4,
+            "new": 4,
+            "text": "-- trailing"
+          }
+        ]
+      }
+    ]
+  }
+]

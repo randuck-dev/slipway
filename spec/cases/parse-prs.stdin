@@ -1,0 +1,154 @@
+[
+  {
+    "headRefName": "feat/merged",
+    "number": 1,
+    "url": "https://github.com/o/r/pull/1",
+    "state": "MERGED",
+    "isDraft": false,
+    "reviewDecision": "",
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "name": "x",
+        "status": "COMPLETED",
+        "conclusion": "SUCCESS"
+      }
+    ]
+  },
+  {
+    "headRefName": "feat/closed",
+    "number": 2,
+    "url": "https://github.com/o/r/pull/2",
+    "state": "CLOSED",
+    "isDraft": false,
+    "reviewDecision": "",
+    "statusCheckRollup": []
+  },
+  {
+    "headRefName": "feat/draft",
+    "number": 3,
+    "url": "https://github.com/o/r/pull/3",
+    "state": "OPEN",
+    "isDraft": true,
+    "reviewDecision": "APPROVED",
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "name": "x",
+        "status": "IN_PROGRESS",
+        "conclusion": ""
+      },
+      {
+        "__typename": "CheckRun",
+        "name": "x",
+        "status": "COMPLETED",
+        "conclusion": "FAILURE"
+      }
+    ]
+  },
+  {
+    "headRefName": "feat/approved",
+    "number": 4,
+    "url": "https://github.com/o/r/pull/4",
+    "state": "OPEN",
+    "isDraft": false,
+    "reviewDecision": "APPROVED",
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "name": "x",
+        "status": "COMPLETED",
+        "conclusion": "NEUTRAL"
+      },
+      {
+        "__typename": "CheckRun",
+        "name": "x",
+        "status": "COMPLETED",
+        "conclusion": "SKIPPED"
+      },
+      {
+        "__typename": "CheckRun",
+        "name": "x",
+        "status": "COMPLETED",
+        "conclusion": "SUCCESS"
+      }
+    ]
+  },
+  {
+    "headRefName": "feat/changes",
+    "number": 5,
+    "url": "https://github.com/o/r/pull/5",
+    "state": "OPEN",
+    "isDraft": false,
+    "reviewDecision": "CHANGES_REQUESTED",
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "name": "x",
+        "status": "QUEUED",
+        "conclusion": ""
+      }
+    ]
+  },
+  {
+    "headRefName": "feat/review",
+    "number": 6,
+    "url": "https://github.com/o/r/pull/6",
+    "state": "OPEN",
+    "isDraft": false,
+    "reviewDecision": "REVIEW_REQUIRED",
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "name": "x",
+        "status": "COMPLETED",
+        "conclusion": "CANCELLED"
+      }
+    ]
+  },
+  {
+    "headRefName": "feat/status-fail",
+    "number": 7,
+    "url": "https://github.com/o/r/pull/7",
+    "state": "OPEN",
+    "isDraft": false,
+    "reviewDecision": "",
+    "statusCheckRollup": [
+      {
+        "__typename": "StatusContext",
+        "context": "ci/legacy",
+        "state": "FAILURE"
+      }
+    ]
+  },
+  {
+    "headRefName": "feat/status-ok",
+    "number": 8,
+    "url": "https://github.com/o/r/pull/8",
+    "state": "OPEN",
+    "isDraft": false,
+    "reviewDecision": "",
+    "statusCheckRollup": [
+      {
+        "__typename": "StatusContext",
+        "context": "ci/legacy",
+        "state": "SUCCESS"
+      },
+      {
+        "__typename": "CheckRun",
+        "name": "x",
+        "status": "COMPLETED",
+        "conclusion": "TIMED_OUT"
+      }
+    ]
+  },
+  {
+    "headRefName": "feat/merged",
+    "number": 9,
+    "url": "https://github.com/o/r/pull/9",
+    "state": "OPEN",
+    "isDraft": false,
+    "reviewDecision": "",
+    "statusCheckRollup": []
+  }
+]

@@ -1,0 +1,14 @@
+{
+  "harness": "claude",
+  "session_id": "c3",
+  "state": "done",
+  "cwd": "/nonexistent/p",
+  "pid": [..],
+  "tmux_pane": "%7",
+  "transcript": "t.jsonl",
+  "title": "Dark mode",
+  "detail": "",
+  "last_prompt": "",
+  "updated": [..],
+  "since": [..]
+}

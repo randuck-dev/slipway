@@ -1,0 +1,14 @@
+{
+  "harness": "pi",
+  "session_id": "2026-12-01T10-00-00-000Z_abc",
+  "state": "working",
+  "cwd": "/nonexistent/project",
+  "pid": 0,
+  "tmux_pane": "%3",
+  "transcript": "",
+  "title": "Fix the login",
+  "detail": "",
+  "last_prompt": "fix the login",
+  "updated": [..],
+  "since": [..]
+}

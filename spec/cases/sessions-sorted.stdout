@@ -1,0 +1,58 @@
+[
+  {
+    "harness": "pi",
+    "session_id": "c",
+    "state": "input",
+    "cwd": "/nonexistent/c",
+    "pid": 0,
+    "tmux_pane": "",
+    "transcript": "",
+    "title": "",
+    "detail": "",
+    "last_prompt": "",
+    "updated": 50,
+    "since": 50
+  },
+  {
+    "harness": "claude",
+    "session_id": "d",
+    "state": "done",
+    "cwd": "/nonexistent/d",
+    "pid": 0,
+    "tmux_pane": "",
+    "transcript": "",
+    "title": "",
+    "detail": "",
+    "last_prompt": "",
+    "updated": 200,
+    "since": 200
+  },
+  {
+    "harness": "claude",
+    "session_id": "b",
+    "state": "done",
+    "cwd": "/nonexistent/b",
+    "pid": 0,
+    "tmux_pane": "",
+    "transcript": "",
+    "title": "",
+    "detail": "",
+    "last_prompt": "",
+    "updated": 100,
+    "since": 100
+  },
+  {
+    "harness": "claude",
+    "session_id": "a",
+    "state": "working",
+    "cwd": "/nonexistent/a",
+    "pid": 0,
+    "tmux_pane": "",
+    "transcript": "",
+    "title": "",
+    "detail": "",
+    "last_prompt": "",
+    "updated": 300,
+    "since": 300
+  }
+]

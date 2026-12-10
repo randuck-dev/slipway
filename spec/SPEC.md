@@ -1,0 +1,279 @@
+# atlas
+
+A terminal app for driving many coding-agent sessions (Claude Code, Pi) across
+many repos and worktrees on one Mac: see what runs and what needs you, jump
+into a session, review what it changed, send notes back, start new work, clean
+up landed work. It is the Rust successor of nvim-atlas, built from its
+behaviour spec (`nvim-atlas/docs/SPEC.md`, ids `SB-`, `CL-` …) and its v2
+plan (`docs/V2.md`, ids `V2-n`): several harnesses through adapters.
+
+One binary, `atlas`, with a **server** that does all the watching and a
+**client** (the TUI) that only shows and asks. A GUI, or a client attached to a
+server on another machine, can come later without changing the server.
+
+## Architecture
+
+- A-1 `atlas serve` is the server. It owns every poll (facts files, `tmux`,
+  `ps`, git, `gh`, conversation history), keeps the model in memory and
+  runs the actions (jump, resume, new worktree, send notes, clean up).
+- A-2 It listens on a Unix socket, `$ATLAS_SOCKET`, default
+  `~/.cache/atlas/atlas.sock`. Protocol: one JSON object per line.
+  Requests carry an `id`; replies echo it. `snapshot` returns the whole
+  model; `subscribe` streams events that only say *what* changed
+  (`{"event":"changed","what":["sessions"]}`), never data, and the client
+  asks for a new snapshot. Actions are requests too (`jump`, `resume`,
+  `new_worktree`, `start`, `send_notes`, `add_note`, `cleanup_plan`,
+  `cleanup_run`, `review`, sections, `refresh`, `stats`).
+- A-3 `atlas` (or `atlas tui`) is the client. If no server answers on the
+  socket, it starts `atlas serve` in the background and connects.
+- A-4 Remote: the protocol is the same over any stream; only the Unix socket is
+  built now.
+- A-5 No polling in the client. The server polls only while at least one
+  client is subscribed, except reading facts files (cheap).
+
+## Harness adapters (V2-1 … V2-4)
+
+- H-1 One adapter per harness, in its own module; no harness name appears
+  outside its adapter, except as the default (`claude`).
+- H-2 An adapter only describes: commands to run, which process names are
+  its own, where its history is and how to read it. The server runs
+  everything, so the process cap, timeouts, `GIT_OPTIONAL_LOCKS=0` and
+  `atlas stats` cover all of it.
+- H-3 `atlas harness <name> <part> [arg]` prints what an adapter says, for
+  scripts and the tmux picker:
+
+| part | claude | pi |
+|---|---|---|
+| `start <name>` | `claude -n <name>` | `pi -n <name>` |
+| `continue` | `claude --continue` | `pi --continue` |
+| `resume <id>` | `claude --resume <id>` | `pi --session <id>` |
+| `short-id <id>` | first 6 characters | last 6 characters |
+| process names | `claude`, `.claude-wrapped` | `pi` |
+| history | `~/.claude/projects/<cwd>/<id>.jsonl` | `~/.pi/agent/sessions/--<cwd>--/<time>_<id>.jsonl` |
+| background | `claude agents --json`, `claude attach <id>` | none |
+
+- H-4 An unknown harness: `atlas: unknown harness "<name>" (known: claude, pi)`
+  on stderr, exit 2.
+- H-5 `atlas harness list` prints the known harnesses, one per line.
+
+## Facts: what sessions report (V2-10 … V2-19)
+
+- F-1 Facts live in `$ATLAS_STATE_DIR`, default `$CLAUDE_STATUS_DIR`, else
+  `~/.cache/claude-status`: the folder claude-status writes today. One file
+  per session, `<dir>/<session_id>`, and `<dir>/touched/<session_id>`.
+  atlas reads what claude-status writes now, so it works before any hook
+  changes.
+- F-2 `atlas report` reads one report from stdin (V2-11): `harness`,
+  `session_id` (required), `state` (`working`, `input`, `done`,
+  `ended`), `cwd`, `pid`, `pane`, `transcript`, `title`, `detail`,
+  `prompt`, `edited` (paths a tool wrote), `commands` (shell commands it ran).
+  A missing `harness` means `claude` (V2-13).
+- F-3 It writes the session file, as pretty JSON with these keys in this order:
+  `harness`, `session_id`, `state`, `cwd`, `pid`, `tmux_pane`,
+  `transcript`, `title`, `detail`, `last_prompt`, `updated`, `since`.
+  Missing strings are `""`, a missing pid is `0`. Empty `title`,
+  `transcript` and `last_prompt` keep the previous file's values.
+  Title, detail and prompt: tabs and line breaks become one space, at most
+  200 characters.
+- F-4 `since` only changes with the state (V2-17); `updated` is now.
+- F-5 `ended` removes the session file; the touched file stays (kept 14 days).
+- F-6 Touched worktrees (V2-12): each `edited` path and each folder named by
+  `git -C <dir>`, `cd <dir>`, `git worktree add … <dir>` and
+  `git clone <url> <dir>` in `commands`, relative to `cwd`, `~` expanded.
+  A file, or a folder that doesn't exist yet, counts as its nearest existing
+  folder. Its git worktree root is found by walking up to `.git` (no git
+  process). Not in a repo, or the session's own worktree: left out.
+- F-7 The touched file: `{"session_id", "harness", "cwd", "title",
+  "transcript", "updated", "paths": {"<worktree>": {"at": <time>, "how":
+  "edited" | "seen"}}}`. `edited` comes from `edited`, `seen` from
+  `commands` (V2-14); `edited` wins and stays.
+- F-8 Old claude-status touched entries (`"<worktree>": <time>`) are read
+  as `edited`, so `X` keeps working for sessions from before the change.
+- F-9 Temp folders (`/tmp/`, `/private/tmp/`, `/var/folders/`,
+  `/private/var/folders/`) are left out, unless a file was edited there
+  and the session's own cwd is a temp folder too (V2-15).
+- F-10 A bad report: `atlas report: invalid report: <reason>` on stderr,
+  exit 1, nothing written.
+- F-11 `atlas hook claude` is Claude Code's reporter (V2-13): it takes Claude's
+  hook JSON on stdin and turns it into a report. `SessionStart` → done,
+  `UserPromptSubmit` and `PostToolUse` → working, `Notification` → input
+  (not `idle_prompt`, which is ignored; `message` is the detail), `Stop` →
+  done, `SessionEnd` → ended; other events are ignored. `Edit`, `Write`,
+  `MultiEdit` and `NotebookEdit` give `edited` (`file_path` or
+  `notebook_path`); `Bash` gives `commands`. The pid is the nearest
+  ancestor process named `claude`, else the parent. The pane is
+  `$TMUX_PANE`. Title, on events other than `PostToolUse`: the transcript's
+  last `custom-title`, else its first `last-prompt`, else the prompt.
+- F-12 A hook never disturbs the harness (V2-18): on any failure it prints
+  `atlas hook: <reason>` on stderr and exits 0.
+- F-13 Pi's reporter is a Pi extension shipped in `reporters/pi/` that pipes
+  reports to `atlas report`: `session_start` → done, `agent_start` →
+  working, `ui_prompt_start` → input until `ui_prompt_end`,
+  `agent_settled` → done, `session_shutdown` → ended; `edit`/`write`
+  → edited, `bash` → commands. It only runs in the interactive TUI.
+
+## Sessions
+
+- S-1 `atlas sessions --json` prints the live sessions as a JSON array of
+  session files (F-3), sorted input, done, working; within a state, the one
+  that entered it last first (`since`, newest first), then by session id.
+- S-2 A session whose `pid` is set and no longer runs is dead: its file is
+  removed (as claude-status does).
+- S-3 `--no-tmux` leaves out tmux, `ps` and background sessions (for
+  scripts and tests). Without it, the server's model adds untracked panes
+  (any harness's process in a tmux pane no session reports, V2-19) and
+  Claude background sessions (`claude agents --json`: `blocked` → input,
+  `busy` → working, else done; asked only when a session has no pane).
+
+## Conversation history (ALL-1 … ALL-7)
+
+- HI-1 `atlas history --json` lists every conversation on disk of every
+  harness whose folder exists, newest first: `harness`, `id`, `cwd`,
+  `title`, `file`, `modified` (unix seconds).
+- HI-2 cwd: Claude, the first `"cwd"` in the file; Pi, the `cwd` of its
+  first line (`type: session`).
+- HI-3 Title: Claude, the last `custom-title`, else the last `ai-title`
+  (`aiTitle`), else the `agent-name`, else the first `last-prompt`;
+  Pi, the last `session_info` `name`, else the first user message.
+  Else `(untitled) <short id>`. Titles are cleaned as in F-3. A Pi
+  conversation's `id` is its file name without `.jsonl` (`<time>_<uuid>`).
+- HI-5 `--sort path` orders by file path instead (for scripts).
+- HI-4 Empty files are left out. `--all` keeps conversations whose folder
+  is gone, outside git, or in a temp folder; without it they're left out
+  (ALL-4).
+
+## Model and TUI (SB-, ALL-, SEC-)
+
+The TUI shows what nvim-atlas's sidebar shows, in a full-screen terminal app,
+with the same keys where they make sense:
+
+- T-1 Order: the user's sections (creation order, also empty), repo groups
+  (sessions not in a section, under their repo), then **All sessions**
+  (collapsed by default, scanned only when opened). SB-10 … SB-18, ALL-1 …
+  ALL-8.
+- T-2 Session row: state (● input, ◆ done, spinner working, ◇ untracked),
+  title, harness name muted when it isn't the default (V2-20), time in state.
+  Under it: its own worktree, then touched worktrees with changes or notes,
+  with PR icon, PR number, CI, note count (SB-30 … SB-33).
+- T-3 Under each repo: untracked panes, then idle worktrees (SB-40 … SB-43).
+- T-4 PR and CI: kind merged, closed, draft, approved, changes requested, in
+  review; CI ✓ ✗ … •, failing over pending, neutral and skipped pass,
+  cancelled and timed out fail, commit statuses read from `state` (PR-1 …
+  PR-5, fixes GAP-6). One `gh pr list --limit 200` per GitHub repo (fixes
+  GAP-5). A failed `gh` keeps the last known PRs (fixes GAP-16).
+- T-5 `atlas parse prs` reads `gh pr list --json
+  headRefName,number,url,state,isDraft,reviewDecision,statusCheckRollup`
+  on stdin and prints `[{"branch","number","url","kind","ci"}]` with kind
+  `merged`, `closed`, `draft`, `approved`, `changes_requested`,
+  `in_review` and ci `passing`, `failing`, `pending`, `none`. For a
+  branch with several PRs the first wins.
+- T-6 Keys: `↑↓jk` move, `←→hl` fold, `⏎` jump in / expand / review,
+  `v` side by side, `n` new worktree (default harness), `N` new worktree
+  asking the harness, `c` continue / start, `C` ask the harness and start
+  new, `o` open PR, `y` copy notes, `s` send notes, `m` move to
+  section, `S` new section, `R` rename, `d` delete section, `X` clean up,
+  `r` refresh, `/` filter, `?` help, `q` quit. The top line shows the keys
+  for the row under the cursor (SB-5). `N`/`C` don't ask when only one
+  harness is installed (V2-23).
+- T-7 When rows move, the cursor stays on its row (SB-18).
+- T-8 Sections, assignments, folds and names survive restarts, stored in
+  `~/.local/state/atlas/` (`sections.json`, `names.json`, `notes/`).
+
+## Jumping in and starting work (VW-, ST-)
+
+- J-1 `⏎` on a session with a pane switches the tmux client to that pane's
+  window and pane (only real `%N` ids, VW-9).
+- J-2 A Claude background session opens `claude attach <id>` in a new tmux
+  window. Neither pane nor background id: a warning.
+- J-3 `n` asks for a branch, makes a worktree with `wt switch -c` (else
+  `git worktree add ../<repo>.<branch> -b <branch>`), starts the harness
+  (`start <branch>-<6 hex>`) in a new tmux window named after the branch and
+  jumps there (ST-1, ST-2). Windows are targeted by window id, never by name
+  (fixes GAP-10, GAP-20).
+- J-4 `c` on an idle worktree continues its most recent conversation's
+  harness, else starts the default, in the background; it stays in the TUI.
+- J-5 `⏎` on a stopped conversation resumes it with its own harness in a new
+  window named with its short id (V2-24, V2-26) and jumps there.
+
+## Review and notes (RV-, NT-)
+
+- R-1 `⏎` on a worktree opens the review: a unified diff against the merge
+  base of its target (origin/HEAD, else origin/main, origin/master, main,
+  master), committed, uncommitted and untracked; nothing to compare with →
+  the empty tree (RV-1, RV-2). File list on the left, diff on the right,
+  `]c`/`[c` hunk, `]f`/`[f` file, `r` reload with a fresh merge base
+  (fixes GAP-23), `e` opens the file at that line in `$EDITOR` in a new tmux
+  window, `q` back.
+- R-2 `atlas parse diff` reads `git diff` output on stdin and prints its
+  files as JSON: `path`, `old_path`, `status` (M, A, D, R), `added`,
+  `removed`, and `hunks` with `old_start`, `new_start` and `lines`
+  (`kind` `+`, `-` or ` `, `old`, `new`, `text`). Lines inside a hunk
+  are counted by the hunk header, so `-- x` and `++ x` are content (fixes
+  GAP-3). `diff.noprefix` and quoted paths work (fixes GAP-4).
+- R-3 `v` opens the side by side view in a new tmux window.
+- R-4 `a` in the review adds a note on the line or a selected range (new
+  side; a removed line attaches to where it was). Notes show under their line.
+- R-5 Notes are stored in `$ATLAS_DATA_DIR` (default `~/.local/state/atlas`), per session (`notes/<session_id>.json`; an idle
+  worktree uses an id from its path): `[{"worktree","file","start","end",
+  "text"}]`.
+- R-6 `atlas notes message <id>` prints the message `s` sends: per
+  worktree, `## <worktree folder name>`, then `- <file>:<line>: <text>` or
+  `- <file>:<start>-<end>: <text>`, worktrees in the order of their first
+  note, a blank line between them. No notes: `atlas: no notes for <id>` on
+  stderr, exit 1.
+- R-7 `s` pastes that message into the session's pane as a bracketed paste,
+  presses Enter and clears the notes. Only when the session is `done`;
+  otherwise it asks first (fixes GAP-22). `y` copies one worktree's notes
+  with `pbcopy` and keeps them.
+
+## Cleanup (CL-)
+
+- C-1 `X` on a session offers its `edited` touched worktrees and its own
+  (V2-16: `seen` ones are not offered); on an idle worktree, that one.
+  It asks first, with a reason per worktree.
+- C-2 Removable only if: a linked worktree on a branch, clean, no other live
+  session in it (fixes GAP-11), and either its PR is merged and has all its
+  commits or its branch is in its target. An open PR keeps it (CL-2, CL-9,
+  CL-10).
+- C-3 `git worktree remove`, then `git branch -d`; never forced. A branch git
+  refuses after a squash merge is reported as kept, not as a failure of the
+  removal (GAP-12).
+- C-4 The session's own worktree goes only after its pane is closed; no pane
+  or closing fails → kept (CL-4, CL-5, CL-6).
+
+## Performance and observability (RF-, OB-)
+
+- P-1 Built for ~100 repos and ~40 worktrees in one repo: worktrees with a
+  live session are checked every poll (5 s); others when their index or HEAD
+  changes, else every 60 s. PRs every 30 s.
+- P-2 Every process atlas starts has a timeout (10 s, `gh` 30 s) and at most
+  4 run at once; session state goes first. All git runs with
+  `GIT_OPTIONAL_LOCKS=0`.
+- P-3 A refresh asked for while one runs runs right after it (fixes GAP-27).
+- P-4 `atlas stats` prints, from the server: processes started per command,
+  their total time, timeouts, and the server's own CPU time.
+- P-5 A missing tool (`gh`, `wt`, a harness) turns its feature off with one
+  message, not one per poll (fixes GAP-15).
+
+## Errors
+
+- E-1 An unknown command or flag: the usage on stderr, exit 2.
+- E-2 The TUI with no server reachable and none startable: the reason on
+  stderr, exit 1.
+
+## Out of scope
+
+- Remote servers and auth (A-4: later).
+- A GUI (later; it will be a client of the same server).
+- Codex or other harnesses (the adapter contract must allow them).
+- OSC 7501 / `#{pane_program_state}` as state source; state is read in one
+  place so it can be added later (V2-40).
+- Search across conversations' content; editing or deleting notes.
+- Fetching from remotes before a review.
+
+## Open questions
+
+- [ ] Server lifetime: started by the first TUI and kept running until `atlas stop` (so it can notify later), or exit after some minutes without a client?
+- [ ] Where the TUI lives: its own tmux window (`⏎` switches away, a tmux key brings you back), or a tmux popup that closes on jump?
+- [ ] Side by side (`v`): open lazygit in the worktree, or `nvim` with diffview?
+- [ ] Should `atlas hook claude` replace `claude-status hook` in Claude's settings now, or later once atlas is proven?

@@ -1,0 +1,14 @@
+{
+  "harness": "pi",
+  "session_id": "c",
+  "state": "input",
+  "cwd": "/nonexistent/c",
+  "pid": 0,
+  "tmux_pane": "",
+  "transcript": "",
+  "title": "",
+  "detail": "",
+  "last_prompt": "",
+  "updated": 50,
+  "since": 50
+}

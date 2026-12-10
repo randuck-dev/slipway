@@ -1,0 +1,42 @@
+[
+  {
+    "harness": "claude",
+    "id": "aaaaaa11-0000-0000-0000-000000000001",
+    "cwd": "/p/one",
+    "title": "Renamed twice",
+    "file": "home/.claude/projects/-p-one/aaaaaa11-0000-0000-0000-000000000001.jsonl",
+    "modified": [..]
+  },
+  {
+    "harness": "claude",
+    "id": "bbbbbb22-0000-0000-0000-000000000002",
+    "cwd": "/p/one",
+    "title": "the first prompt",
+    "file": "home/.claude/projects/-p-one/bbbbbb22-0000-0000-0000-000000000002.jsonl",
+    "modified": [..]
+  },
+  {
+    "harness": "claude",
+    "id": "dddddd44-0000-0000-0000-000000000004",
+    "cwd": "/p/two",
+    "title": "(untitled) dddddd",
+    "file": "home/.claude/projects/-p-two/dddddd44-0000-0000-0000-000000000004.jsonl",
+    "modified": [..]
+  },
+  {
+    "harness": "pi",
+    "id": "2026-12-02T10-00-00-000Z_0000aaaa-0000-0000-0000-00000000beef",
+    "cwd": "/p/four",
+    "title": "tidy the logs",
+    "file": "home/.pi/agent/sessions/--p-four--/2026-12-02T10-00-00-000Z_0000aaaa-0000-0000-0000-00000000beef.jsonl",
+    "modified": [..]
+  },
+  {
+    "harness": "pi",
+    "id": "2026-12-01T10-00-00-000Z_7f3a9c21-1b2c-4d5e-9f00-0a1b2c3d4e5f",
+    "cwd": "/p/three",
+    "title": "speed-up-2",
+    "file": "home/.pi/agent/sessions/--p-three--/2026-12-01T10-00-00-000Z_7f3a9c21-1b2c-4d5e-9f00-0a1b2c3d4e5f.jsonl",
+    "modified": [..]
+  }
+]

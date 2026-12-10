@@ -1,0 +1,23 @@
+[
+  {
+    "worktree": "/w/app.fix-login",
+    "file": "src/login.rs",
+    "start": 12,
+    "end": 12,
+    "text": "use the session cookie here"
+  },
+  {
+    "worktree": "/w/lib.auth",
+    "file": "src/token.rs",
+    "start": 3,
+    "end": 8,
+    "text": "this can panic"
+  },
+  {
+    "worktree": "/w/app.fix-login",
+    "file": "README.md",
+    "start": 1,
+    "end": 2,
+    "text": "mention the new flag"
+  }
+]

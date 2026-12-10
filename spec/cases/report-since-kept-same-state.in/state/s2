@@ -1,0 +1,14 @@
+{
+  "harness": "claude",
+  "session_id": "s2",
+  "state": "working",
+  "cwd": "/nonexistent/p",
+  "pid": 0,
+  "tmux_pane": "",
+  "transcript": "/nonexistent/t.jsonl",
+  "title": "Old title",
+  "detail": "",
+  "last_prompt": "earlier",
+  "updated": 100,
+  "since": 100
+}

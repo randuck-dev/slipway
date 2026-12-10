@@ -1,0 +1,5 @@
+bin.name = "atlas"
+args = ["history","--json","--all","--sort","path"]
+status.code = 0
+fs.sandbox = true
+env.add.HOME = "home"

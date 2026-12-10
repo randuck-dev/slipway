@@ -1,0 +1,5 @@
+bin.name = "atlas"
+args = ["hook","claude"]
+status.code = 0
+fs.sandbox = true
+env.add.ATLAS_STATE_DIR = "state"

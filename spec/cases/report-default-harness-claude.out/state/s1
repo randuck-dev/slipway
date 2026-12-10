@@ -1,0 +1,14 @@
+{
+  "harness": "claude",
+  "session_id": "s1",
+  "state": "input",
+  "cwd": "/nonexistent/p",
+  "pid": 0,
+  "tmux_pane": "",
+  "transcript": "",
+  "title": "",
+  "detail": "Claude needs your permission to use Bash",
+  "last_prompt": "",
+  "updated": [..],
+  "since": [..]
+}

@@ -1,0 +1,4 @@
+bin.name = "atlas"
+args = ["parse","prs"]
+status.code = 1
+fs.sandbox = true

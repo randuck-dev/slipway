@@ -1,0 +1,5 @@
+bin.name = "atlas"
+args = ["notes","message","s2"]
+status.code = 1
+fs.sandbox = true
+env.add.ATLAS_DATA_DIR = "data"

@@ -1,0 +1,14 @@
+{
+  "harness": "pi",
+  "session_id": "s4",
+  "state": "done",
+  "cwd": "",
+  "pid": 0,
+  "tmux_pane": "",
+  "transcript": "",
+  "title": "",
+  "detail": "",
+  "last_prompt": "",
+  "updated": 100,
+  "since": 100
+}

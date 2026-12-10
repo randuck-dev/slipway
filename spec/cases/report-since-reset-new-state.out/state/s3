@@ -1,0 +1,14 @@
+{
+  "harness": "claude",
+  "session_id": "s3",
+  "state": "done",
+  "cwd": "/nonexistent/p",
+  "pid": 0,
+  "tmux_pane": "",
+  "transcript": "",
+  "title": "",
+  "detail": "",
+  "last_prompt": "",
+  "updated": [..],
+  "since": [..]
+}

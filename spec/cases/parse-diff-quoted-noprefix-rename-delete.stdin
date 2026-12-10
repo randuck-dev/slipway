@@ -1,0 +1,25 @@
+diff --git "a/caf\303\251.txt" "b/caf\303\251.txt"
+new file mode 100644
+index 0000000..3333333
+--- /dev/null
++++ "b/caf\303\251.txt"
+@@ -0,0 +1,2 @@
++straße
++İstanbul 🎉
+diff --git old.txt new.txt
+similarity 90%
+rename from old.txt
+rename to new.txt
+index 4444444..5555555 100644
+--- old.txt
++++ new.txt
+@@ -3 +3 @@
+-x
++y
+diff --git a/gone.txt b/gone.txt
+deleted file mode 100644
+index 6666666..0000000
+--- a/gone.txt
++++ /dev/null
+@@ -1 +0,0 @@
+-bye

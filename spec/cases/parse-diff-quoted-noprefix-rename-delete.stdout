@@ -1,0 +1,77 @@
+[
+  {
+    "path": "café.txt",
+    "old_path": null,
+    "status": "A",
+    "added": 2,
+    "removed": 0,
+    "hunks": [
+      {
+        "old_start": 0,
+        "new_start": 1,
+        "lines": [
+          {
+            "kind": "+",
+            "old": null,
+            "new": 1,
+            "text": "straße"
+          },
+          {
+            "kind": "+",
+            "old": null,
+            "new": 2,
+            "text": "İstanbul 🎉"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "new.txt",
+    "old_path": "old.txt",
+    "status": "R",
+    "added": 1,
+    "removed": 1,
+    "hunks": [
+      {
+        "old_start": 3,
+        "new_start": 3,
+        "lines": [
+          {
+            "kind": "-",
+            "old": 3,
+            "new": null,
+            "text": "x"
+          },
+          {
+            "kind": "+",
+            "old": null,
+            "new": 3,
+            "text": "y"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "gone.txt",
+    "old_path": null,
+    "status": "D",
+    "added": 0,
+    "removed": 1,
+    "hunks": [
+      {
+        "old_start": 1,
+        "new_start": 0,
+        "lines": [
+          {
+            "kind": "-",
+            "old": 1,
+            "new": null,
+            "text": "bye"
+          }
+        ]
+      }
+    ]
+  }
+]
