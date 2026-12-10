@@ -1,8 +1,758 @@
 //! tmux and ps (spec J-1 … J-5, R-7, S-3): panes, harness processes,
 //! jumping, windows by id, bracketed paste.
+use crate::harness;
+use crate::proc::{Output, RunError, RunOpts, Runner};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::Path;
+use std::time::Duration;
 
-/// `atlas tmux-key`: prints a tmux binding that jumps back to the atlas window.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TmuxError {
+    Run(RunError),
+    /// tmux ran and said no, or was given something that is not a pane id.
+    Failed(String),
+}
+
+impl From<RunError> for TmuxError {
+    fn from(e: RunError) -> Self {
+        TmuxError::Run(e)
+    }
+}
+
+impl std::fmt::Display for TmuxError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TmuxError::Run(e) => write!(f, "{e}"),
+            TmuxError::Failed(m) => write!(f, "{m}"),
+        }
+    }
+}
+
+impl std::error::Error for TmuxError {}
+
+/// One tmux pane (S-3).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Pane {
+    pub id: String,
+    pub pid: u32,
+    pub session: String,
+    pub window_id: String,
+    pub window_name: String,
+    pub cwd: String,
+}
+
+/// A row of `ps`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Proc {
+    pub pid: u32,
+    pub ppid: u32,
+    /// As ps prints it (a path on macOS).
+    pub comm: String,
+}
+
+/// A harness process running somewhere under a pane (S-3).
+#[derive(Debug, Clone, PartialEq)]
+pub struct HarnessProc {
+    pub pane_id: String,
+    pub harness: &'static str,
+    pub pid: u32,
+}
+
+/// A window made by `new_window`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewWindow {
+    pub window_id: String,
+    pub pane_id: String,
+}
+
+/// A Claude background session (S-3). `state` is a claude-status state.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Background {
+    /// The id `claude attach` takes.
+    pub id: String,
+    pub session_id: String,
+    pub name: String,
+    /// `input`, `working` or `done`.
+    pub state: String,
+}
+
+/// A real tmux pane id: `%` and digits (J-1, VW-9).
+pub fn is_pane_id(s: &str) -> bool {
+    s.strip_prefix('%')
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn is_window_id(s: &str) -> bool {
+    s.strip_prefix('@')
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn check_pane(pane: &str) -> Result<(), TmuxError> {
+    if is_pane_id(pane) {
+        Ok(())
+    } else {
+        Err(TmuxError::Failed(format!("not a tmux pane id: {pane:?}")))
+    }
+}
+
+const PANE_FORMAT: &str =
+    "#{pane_id}\t#{pane_pid}\t#{session_name}\t#{window_id}\t#{window_name}\t#{pane_current_path}";
+
+/// Parses the output of `list-panes -a -F` with `PANE_FORMAT`; bad lines are skipped.
+pub fn parse_panes(text: &str) -> Vec<Pane> {
+    text.lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.splitn(6, '\t').collect();
+            let [id, pid, session, window_id, window_name, cwd] = f[..] else {
+                return None;
+            };
+            is_pane_id(id).then_some(())?;
+            Some(Pane {
+                id: id.into(),
+                pid: pid.parse().ok()?,
+                session: session.into(),
+                window_id: window_id.into(),
+                window_name: window_name.into(),
+                cwd: cwd.into(),
+            })
+        })
+        .collect()
+}
+
+/// Parses `ps -axo pid=,ppid=,comm=` (comm may hold spaces).
+pub fn parse_ps(text: &str) -> Vec<Proc> {
+    text.lines()
+        .filter_map(|l| {
+            let (pid, rest) = l.trim_start().split_once(char::is_whitespace)?;
+            let (ppid, comm) = rest.trim_start().split_once(char::is_whitespace)?;
+            Some(Proc {
+                pid: pid.parse().ok()?,
+                ppid: ppid.parse().ok()?,
+                comm: comm.trim().to_string(),
+            })
+        })
+        .collect()
+}
+
+/// Harness processes at or below each pane's process (S-3), nearest first.
+pub fn find_harness_processes(panes: &[Pane], procs: &[Proc]) -> Vec<HarnessProc> {
+    let mut children: HashMap<u32, Vec<&Proc>> = HashMap::new();
+    for p in procs {
+        children.entry(p.ppid).or_default().push(p);
+    }
+    let by_pid: HashMap<u32, &Proc> = procs.iter().map(|p| (p.pid, p)).collect();
+    let mut found = Vec::new();
+    for pane in panes {
+        let mut seen = HashSet::from([pane.pid]);
+        let mut queue: VecDeque<u32> = VecDeque::from([pane.pid]);
+        while let Some(pid) = queue.pop_front() {
+            if let Some(p) = by_pid.get(&pid)
+                && let Some(h) = harness_of(&p.comm)
+            {
+                found.push(HarnessProc {
+                    pane_id: pane.id.clone(),
+                    harness: h,
+                    pid,
+                });
+            }
+            for c in children.get(&pid).into_iter().flatten() {
+                if seen.insert(c.pid) {
+                    queue.push_back(c.pid);
+                }
+            }
+        }
+    }
+    found
+}
+
+fn harness_of(comm: &str) -> Option<&'static str> {
+    let base = comm.rsplit('/').next().unwrap_or(comm);
+    harness::all()
+        .iter()
+        .find(|h| h.is_process(base))
+        .map(|h| h.name())
+}
+
+/// Parses `claude agents --json` (S-3): `blocked` is input, `busy` is working,
+/// anything else done. Only background sessions; garbage gives none.
+pub fn parse_agents(text: &str) -> Vec<Background> {
+    let Ok(serde_json::Value::Array(items)) = serde_json::from_str(text) else {
+        return Vec::new();
+    };
+    let s = |v: &serde_json::Value, k: &str| {
+        v.get(k)
+            .and_then(|x| x.as_str())
+            .filter(|x| !x.is_empty())
+            .map(str::to_owned)
+    };
+    items
+        .iter()
+        .filter(|a| s(a, "kind").as_deref() == Some("background"))
+        .filter_map(|a| {
+            let session_id = s(a, "sessionId")?;
+            let state = if s(a, "state").as_deref() == Some("blocked") {
+                "input"
+            } else if s(a, "status").as_deref() == Some("busy") {
+                "working"
+            } else {
+                "done"
+            };
+            Some(Background {
+                id: s(a, "id").unwrap_or_else(|| session_id.clone()),
+                name: s(a, "name").unwrap_or_default(),
+                session_id,
+                state: state.into(),
+            })
+        })
+        .collect()
+}
+
+/// Talks to one tmux server. The default is the user's; tests use
+/// `with_socket` and `TMUX_TMPDIR` to stay away from it.
+#[derive(Clone)]
+pub struct Tmux {
+    runner: Runner,
+    socket: Option<String>,
+    env: Vec<(String, String)>,
+}
+
+impl Tmux {
+    pub fn new(runner: Runner) -> Self {
+        Tmux {
+            runner,
+            socket: None,
+            env: Vec::new(),
+        }
+    }
+
+    /// Uses `tmux -L <name>`.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "used by tests, and by the server for remote tmux, wave 2"
+        )
+    )]
+    pub fn with_socket(mut self, name: &str) -> Self {
+        self.socket = Some(name.into());
+        self
+    }
+
+    pub fn with_env(mut self, key: &str, value: &str) -> Self {
+        self.env.push((key.into(), value.into()));
+        self
+    }
+
+    fn call(&self, args: &[&str], high: bool) -> Result<Output, TmuxError> {
+        let mut argv = vec!["tmux"];
+        if let Some(s) = &self.socket {
+            argv.extend(["-L", s]);
+        }
+        argv.extend_from_slice(args);
+        let opts = RunOpts {
+            high,
+            env: self.env.clone(),
+            ..RunOpts::default()
+        };
+        Ok(self.runner.run(&argv, opts)?)
+    }
+
+    /// Like `call` but a non-zero exit is an error.
+    fn run(&self, args: &[&str]) -> Result<String, TmuxError> {
+        let o = self.call(args, false)?;
+        if o.ok() {
+            Ok(o.stdout)
+        } else {
+            Err(TmuxError::Failed(format!(
+                "tmux {}: {}",
+                args.first().unwrap_or(&""),
+                o.stderr.trim()
+            )))
+        }
+    }
+
+    /// Every pane of every session (S-3). No server running: none.
+    pub fn list_panes(&self) -> Result<Vec<Pane>, TmuxError> {
+        let o = self.call(&["list-panes", "-a", "-F", PANE_FORMAT], true)?;
+        if o.ok() {
+            return Ok(parse_panes(&o.stdout));
+        }
+        let e = o.stderr.to_lowercase();
+        if e.contains("no server running") || e.contains("error connecting") {
+            return Ok(Vec::new());
+        }
+        Err(TmuxError::Failed(o.stderr.trim().to_string()))
+    }
+
+    /// Switches the client to a pane's window and pane (J-1). `client` is a
+    /// tmux client name or tty; the server has none of its own, so the
+    /// TUI passes the one it runs in.
+    pub fn jump_to_pane(&self, pane: &str, client: Option<&str>) -> Result<(), TmuxError> {
+        check_pane(pane)?;
+        self.run(&["select-window", "-t", pane])?;
+        self.run(&["select-pane", "-t", pane])?;
+        match client {
+            Some(c) => self.run(&["switch-client", "-c", c, "-t", pane])?,
+            None => self.run(&["switch-client", "-t", pane])?,
+        };
+        Ok(())
+    }
+
+    /// Makes a window in `session` running `argv` in `cwd` (J-2 … J-5),
+    /// without switching to it, marks it `@claude 1`. Windows are
+    /// targeted by id from here on, never by name (GAP-10, GAP-20).
+    pub fn new_window(
+        &self,
+        session: &str,
+        cwd: &Path,
+        argv: &[String],
+        name: Option<&str>,
+    ) -> Result<NewWindow, TmuxError> {
+        let cwd = cwd.to_string_lossy();
+        let target = if session.starts_with('$') {
+            format!("{session}:")
+        } else {
+            format!("={session}:")
+        };
+        let mut args = vec![
+            "new-window",
+            "-d",
+            "-P",
+            "-F",
+            "#{window_id} #{pane_id}",
+            "-t",
+            &target,
+            "-c",
+            &cwd,
+        ];
+        if let Some(n) = name {
+            args.extend(["-n", n]);
+        }
+        args.extend(argv.iter().map(String::as_str));
+        let out = self.run(&args)?;
+        let (window_id, pane_id) = out.trim().split_once(' ').unwrap_or(("", ""));
+        if !is_window_id(window_id) || !is_pane_id(pane_id) {
+            return Err(TmuxError::Failed(format!(
+                "unexpected new-window output: {out:?}"
+            )));
+        }
+        // Best effort: the window works without the mark.
+        let _ = self.run(&["set-option", "-w", "-t", window_id, "@claude", "1"]);
+        Ok(NewWindow {
+            window_id: window_id.into(),
+            pane_id: pane_id.into(),
+        })
+    }
+
+    /// Pastes `text` into a pane as a bracketed paste and presses Enter (R-7).
+    pub fn send_notes(&self, pane: &str, text: &str) -> Result<(), TmuxError> {
+        check_pane(pane)?;
+        let keys = |s: &str| self.run(&["send-keys", "-t", pane, "-l", "--", s]);
+        keys("\x1b[200~")?;
+        for chunk in chunks(text, 8000) {
+            keys(chunk)?;
+        }
+        keys("\x1b[201~")?;
+        // Let the program take the paste before the Enter arrives.
+        std::thread::sleep(Duration::from_millis(150));
+        self.run(&["send-keys", "-t", pane, "Enter"])?;
+        Ok(())
+    }
+
+    /// Closes a pane (C-4).
+    pub fn close_pane(&self, pane: &str) -> Result<(), TmuxError> {
+        check_pane(pane)?;
+        self.run(&["kill-pane", "-t", pane]).map(|_| ())
+    }
+
+    /// The process table (S-3).
+    pub fn process_table(&self) -> Result<Vec<Proc>, TmuxError> {
+        let o = self.runner.run(
+            &["ps", "-axo", "pid=,ppid=,comm="],
+            RunOpts {
+                high: true,
+                ..RunOpts::default()
+            },
+        )?;
+        if !o.ok() {
+            return Err(TmuxError::Failed(format!("ps: {}", o.stderr.trim())));
+        }
+        Ok(parse_ps(&o.stdout))
+    }
+
+    /// Claude background sessions (S-3, J-2). Empty when `claude` fails.
+    pub fn background_sessions(&self) -> Result<Vec<Background>, TmuxError> {
+        let o = self
+            .runner
+            .run(&["claude", "agents", "--json"], RunOpts::default())?;
+        Ok(if o.ok() {
+            parse_agents(&o.stdout)
+        } else {
+            Vec::new()
+        })
+    }
+}
+
+/// Splits `s` into pieces of at most `max` bytes, on character boundaries.
+fn chunks(s: &str, max: usize) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = s;
+    while !rest.is_empty() {
+        let mut end = max.min(rest.len());
+        while !rest.is_char_boundary(end) {
+            end -= 1;
+        }
+        let (a, b) = rest.split_at(end);
+        out.push(a);
+        rest = b;
+    }
+    out
+}
+
+/// What `atlas tmux-key` prints: the binding, with a comment.
+pub fn tmux_key_text() -> String {
+    "# atlas: prefix + a jumps back to the window named \"atlas\" in the current session.\n\
+     bind-key a select-window -t :=atlas\n"
+        .to_string()
+}
+
+/// `atlas tmux-key`: prints a tmux binding that jumps back to atlas.
 pub fn cmd_tmux_key() -> i32 {
-    eprintln!("atlas: not built yet");
-    1
+    print!("{}", tmux_key_text());
+    0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::Command;
+
+    #[test]
+    fn pane_ids_are_percent_and_digits() {
+        assert!(is_pane_id("%0") && is_pane_id("%123"));
+        for bad in ["", "%", "%a", "12", "main:0.1", "%1 ", "@1", "%-1"] {
+            assert!(!is_pane_id(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn parses_panes_and_skips_junk() {
+        let text = "%1\t100\tmain\t@1\tzsh\t/tmp\nnonsense\n%2\tx\ts\t@2\tw\t/\n%3\t7\ts 2\t@3\tname with space\t/a b\n";
+        let p = parse_panes(text);
+        assert_eq!(p.len(), 2);
+        assert_eq!(p[1].session, "s 2");
+        assert_eq!(p[1].window_name, "name with space");
+        assert_eq!(p[1].cwd, "/a b");
+    }
+
+    #[test]
+    fn parses_ps_with_paths_and_spaces() {
+        let p = parse_ps(
+            "    1     0 /sbin/launchd\n  523   1 /Applications/Some App/bin/x y\nbad line\n",
+        );
+        assert_eq!(p.len(), 2);
+        assert_eq!((p[1].pid, p[1].ppid), (523, 1));
+        assert_eq!(p[1].comm, "/Applications/Some App/bin/x y");
+    }
+
+    fn pane(id: &str, pid: u32) -> Pane {
+        Pane {
+            id: id.into(),
+            pid,
+            session: "s".into(),
+            window_id: "@1".into(),
+            window_name: "w".into(),
+            cwd: "/".into(),
+        }
+    }
+
+    fn proc(pid: u32, ppid: u32, comm: &str) -> Proc {
+        Proc {
+            pid,
+            ppid,
+            comm: comm.into(),
+        }
+    }
+
+    #[test]
+    fn finds_harnesses_below_a_pane_by_basename() {
+        let panes = [pane("%1", 10), pane("%2", 20), pane("%3", 30)];
+        let procs = [
+            proc(10, 1, "zsh"),
+            proc(11, 10, "/usr/bin/env"),
+            proc(12, 11, "/opt/bin/claude"),
+            proc(20, 1, "zsh"),
+            proc(21, 20, "vim"),
+            proc(30, 1, "pi"),
+            proc(31, 30, "claude"),
+        ];
+        let f = find_harness_processes(&panes, &procs);
+        let got: Vec<(&str, &str, u32)> = f
+            .iter()
+            .map(|h| (h.pane_id.as_str(), h.harness, h.pid))
+            .collect();
+        assert!(got.contains(&("%1", "claude", 12)), "{got:?}");
+        assert!(got.iter().all(|g| g.0 != "%2"), "{got:?}");
+        assert!(got.contains(&("%3", "claude", 31)), "{got:?}");
+    }
+
+    #[test]
+    fn process_cycles_do_not_hang() {
+        let f = find_harness_processes(&[pane("%1", 1)], &[proc(1, 2, "a"), proc(2, 1, "b")]);
+        assert!(f.is_empty());
+    }
+
+    #[test]
+    fn maps_agent_states() {
+        let json = r#"[
+          {"kind":"background","sessionId":"s1","id":"a1","name":"fix","state":"blocked","status":"busy"},
+          {"kind":"background","sessionId":"s2","id":"a2","status":"busy"},
+          {"kind":"background","sessionId":"s3","status":"idle"},
+          {"kind":"interactive","sessionId":"s4"},
+          {"kind":"background"}
+        ]"#;
+        let a = parse_agents(json);
+        let s: Vec<(&str, &str, &str)> = a
+            .iter()
+            .map(|b| (b.session_id.as_str(), b.id.as_str(), b.state.as_str()))
+            .collect();
+        assert_eq!(
+            s,
+            [
+                ("s1", "a1", "input"),
+                ("s2", "a2", "working"),
+                ("s3", "s3", "done")
+            ]
+        );
+        assert!(parse_agents("not json").is_empty());
+        assert!(parse_agents("{}").is_empty());
+    }
+
+    #[test]
+    fn chunks_respect_characters() {
+        let s = "aé".repeat(10);
+        let c = chunks(&s, 4);
+        assert_eq!(c.concat(), s);
+        assert!(c.iter().all(|p| p.len() <= 4));
+        assert!(chunks("", 4).is_empty());
+    }
+
+    #[test]
+    fn key_binding_is_one_comment_and_one_binding() {
+        let t = tmux_key_text();
+        let lines: Vec<&str> = t.lines().collect();
+        assert_eq!(lines.len(), 2);
+        assert!(lines[0].starts_with("# "));
+        assert!(lines[1].starts_with("bind-key "));
+    }
+
+    /// A private tmux server on a short socket dir; killed on drop.
+    struct Server {
+        dir: std::path::PathBuf,
+        name: String,
+        tmux: Tmux,
+    }
+
+    impl Server {
+        fn start() -> Option<Server> {
+            Command::new("tmux").arg("-V").output().ok()?;
+            let id = format!("{:x}", fastrand::u32(..));
+            let dir = std::path::PathBuf::from(format!("/tmp/atlas-t{id}"));
+            std::fs::create_dir_all(&dir).ok()?;
+            let name = format!("at{id}");
+            let ok = Command::new("tmux")
+                .args([
+                    "-L",
+                    &name,
+                    "new-session",
+                    "-d",
+                    "-s",
+                    "main",
+                    "-x",
+                    "100",
+                    "-y",
+                    "30",
+                    "cat",
+                ])
+                .env("TMUX_TMPDIR", &dir)
+                .env_remove("TMUX")
+                .status()
+                .ok()?
+                .success();
+            let tmux = Tmux::new(Runner::new())
+                .with_socket(&name)
+                .with_env("TMUX_TMPDIR", dir.to_str()?);
+            ok.then_some(Server { dir, name, tmux })
+        }
+
+        fn capture(&self, pane: &str) -> String {
+            self.tmux
+                .run(&["capture-pane", "-p", "-t", pane])
+                .unwrap_or_default()
+        }
+
+        fn wait_for(&self, pane: &str, needle: &str) -> bool {
+            for _ in 0..50 {
+                if self.capture(pane).contains(needle) {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            false
+        }
+    }
+
+    impl Drop for Server {
+        fn drop(&mut self) {
+            let _ = Command::new("tmux")
+                .args(["-L", &self.name, "kill-server"])
+                .env("TMUX_TMPDIR", &self.dir)
+                .output();
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    macro_rules! server {
+        () => {
+            match Server::start() {
+                Some(s) => s,
+                None => {
+                    eprintln!("skipped: no tmux");
+                    return;
+                }
+            }
+        };
+    }
+
+    #[test]
+    fn no_server_means_no_panes() {
+        let t = Tmux::new(Runner::new())
+            .with_socket("atlas-never-started")
+            .with_env("TMUX_TMPDIR", "/tmp/atlas-t-empty");
+        assert_eq!(t.list_panes(), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn lists_panes_with_ids_and_cwd() {
+        let s = server!();
+        let panes = s.tmux.list_panes().unwrap();
+        assert_eq!(panes.len(), 1);
+        assert!(is_pane_id(&panes[0].id));
+        assert_eq!(panes[0].session, "main");
+        assert!(panes[0].pid > 0 && panes[0].window_id.starts_with('@'));
+    }
+
+    #[test]
+    fn new_window_by_id_in_a_cwd_with_the_claude_mark() {
+        let s = server!();
+        let dir = tempfile::tempdir().unwrap();
+        let cwd = dir.path().canonicalize().unwrap();
+        let argv: Vec<String> = ["sh", "-c", "pwd; echo \"arg=$0\"; sleep 30", "x y"]
+            .map(String::from)
+            .to_vec();
+        let w = s
+            .tmux
+            .new_window("main", &cwd, &argv, Some("my win"))
+            .unwrap();
+        assert!(w.window_id.starts_with('@') && is_pane_id(&w.pane_id));
+        assert!(
+            s.wait_for(&w.pane_id, "arg=x y"),
+            "{}",
+            s.capture(&w.pane_id)
+        );
+        assert!(s.capture(&w.pane_id).contains(cwd.to_str().unwrap()));
+        let mark = s
+            .tmux
+            .run(&["show-options", "-w", "-t", &w.window_id, "@claude"])
+            .unwrap();
+        assert_eq!(mark.trim(), "@claude 1");
+        let p = s.tmux.list_panes().unwrap();
+        let mine = p.iter().find(|p| p.id == w.pane_id).unwrap();
+        assert_eq!(
+            (mine.window_id.as_str(), mine.window_name.as_str()),
+            (w.window_id.as_str(), "my win")
+        );
+        // A second window with the same name is a different window.
+        let w2 = s
+            .tmux
+            .new_window("main", &cwd, &argv, Some("my win"))
+            .unwrap();
+        assert_ne!(w.window_id, w2.window_id);
+        assert!(s.tmux.new_window("nosuch", &cwd, &argv, None).is_err());
+    }
+
+    #[test]
+    fn jumps_selecting_window_and_pane() {
+        let s = server!();
+        let first = s.tmux.list_panes().unwrap().remove(0);
+        let argv = vec!["cat".to_string()];
+        let w = s
+            .tmux
+            .new_window("main", Path::new("/"), &argv, None)
+            .unwrap();
+        // No client is attached here, so only the selection can be checked.
+        let _ = s.tmux.jump_to_pane(&w.pane_id, None);
+        let active = s
+            .tmux
+            .run(&["display-message", "-p", "-t", "main:", "#{window_id}"])
+            .unwrap();
+        assert_eq!(active.trim(), w.window_id);
+        let _ = s.tmux.jump_to_pane(&first.id, None);
+        let active = s
+            .tmux
+            .run(&["display-message", "-p", "-t", "main:", "#{window_id}"])
+            .unwrap();
+        assert_eq!(active.trim(), first.window_id);
+        for bad in ["main:0.1", "1", "", "%x"] {
+            assert!(matches!(
+                s.tmux.jump_to_pane(bad, None),
+                Err(TmuxError::Failed(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn sends_notes_as_a_paste_then_enter() {
+        let s = server!();
+        let pane = s.tmux.list_panes().unwrap().remove(0).id;
+        s.tmux
+            .send_notes(&pane, "## wt\n- a.rs:3: \"quote\" $HOME 'x'\n- -dash")
+            .unwrap();
+        assert!(s.wait_for(&pane, "-dash"), "{}", s.capture(&pane));
+        let seen = s.capture(&pane);
+        assert!(seen.contains("- a.rs:3: \"quote\" $HOME 'x'"), "{seen}");
+        assert!(s.tmux.send_notes("nope", "x").is_err());
+    }
+
+    #[test]
+    fn finds_the_process_under_a_real_pane() {
+        let s = server!();
+        let procs = s.tmux.process_table().unwrap();
+        let panes = s.tmux.list_panes().unwrap();
+        assert!(
+            procs.iter().any(|p| p.pid == panes[0].pid),
+            "pane process in ps"
+        );
+        // No harness runs there.
+        assert!(find_harness_processes(&panes, &procs).is_empty());
+    }
+
+    #[test]
+    fn closes_a_pane() {
+        let s = server!();
+        let argv = vec!["cat".to_string()];
+        let w = s
+            .tmux
+            .new_window("main", Path::new("/"), &argv, None)
+            .unwrap();
+        s.tmux.close_pane(&w.pane_id).unwrap();
+        assert!(
+            s.tmux
+                .list_panes()
+                .unwrap()
+                .iter()
+                .all(|p| p.id != w.pane_id)
+        );
+        assert!(s.tmux.close_pane("bogus").is_err());
+    }
 }
