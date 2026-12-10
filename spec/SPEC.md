@@ -167,6 +167,9 @@ with the same keys where they make sense:
   title, harness name muted when it isn't the default (V2-20), time in state.
   Under it: its own worktree, then touched worktrees with changes or notes,
   with PR icon, PR number, CI, note count (SB-30 … SB-33).
+- T-9 A session's worktrees are hidden until you open it (`→`/`l`, or a
+  click in the GUI); collapsed, it shows how many there are. Opened sessions
+  stay open across restarts. A filter that matches a worktree shows it.
 - T-3 Under each repo: untracked panes, then idle worktrees (SB-40 … SB-43).
 - T-4 PR and CI: kind merged, closed, draft, approved, changes requested, in
   review; CI ✓ ✗ … •, failing over pending, neutral and skipped pass,

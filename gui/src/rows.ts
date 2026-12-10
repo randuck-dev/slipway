@@ -34,6 +34,9 @@ export function rowFold(r: Row): { key: string; folded: boolean } | null {
     case "all_repo":
     case "all_worktree":
       return { key: r.key, folded: r.kind.folded };
+    case "session":
+      // A session folds its worktrees (T-9), when it has any.
+      return r.kind.session.worktrees.length ? { key: r.key, folded: !r.kind.session.expanded } : null;
     default:
       return null;
   }
@@ -68,6 +71,9 @@ export function buildRows(snap: Snapshot, filterText: string): Row[] {
   const session = (s: Session, parent: string, depth: number, repo: string | null) => {
     const key = `session:${s.id}`;
     push(key, parent, depth, { type: "session", session: s }, repo);
+    // Worktrees only when opened (T-9), or when the filter is looking for one.
+    const filtered = filtering && s.worktrees.some((w) => hit(w.name));
+    if (!s.expanded && !filtered) return;
     for (const wt of s.worktrees) {
       push(`wt:${s.id}:${wt.path}`, key, depth + 1, { type: "worktree", wt, owner: s.id }, repo);
     }

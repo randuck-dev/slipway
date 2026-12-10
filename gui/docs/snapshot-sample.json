@@ -1,0 +1,335 @@
+{
+  "generated": 1796924733,
+  "default_harness": "claude",
+  "installed": [
+    "claude",
+    "pi"
+  ],
+  "sections": [],
+  "repos": [
+    {
+      "name": "hub",
+      "root": "/home/dev/projects/hub",
+      "folded": false,
+      "sessions": [
+        {
+          "id": "52404f83-3ca1-40c8-872a-b35a4bfc5022",
+          "harness": "claude",
+          "state": "done",
+          "title": "atlas-experience-d0fd63",
+          "since": 1796916269,
+          "cwd": "/home/dev/projects/hub.atlas-experience",
+          "pane": "%4",
+          "background": false,
+          "repo": "hub",
+          "worktrees": []
+        },
+        {
+          "id": "60517bbb-de1d-4b27-a03c-2bff2e7d3760",
+          "harness": "claude",
+          "state": "done",
+          "title": "model-updates-585861",
+          "since": 1796762716,
+          "cwd": "/home/dev/projects/hub.model-updates",
+          "pane": "%11",
+          "background": false,
+          "repo": "hub",
+          "worktrees": [
+            {
+              "path": "/home/dev/projects/infra-config",
+              "name": "infra-config",
+              "branch": "main",
+              "how": "edited",
+              "changes": true,
+              "pr": null,
+              "notes": 0,
+              "last_chat": null,
+              "last_harness": null
+            }
+          ]
+        },
+        {
+          "id": "f2ccf759-ead5-4905-9bf7-c25e8430e13f",
+          "harness": "claude",
+          "state": "done",
+          "title": "llm-proxy-a9f63f",
+          "since": 1796330651,
+          "cwd": "/home/dev/projects/hub.llm-proxy",
+          "pane": "%8",
+          "background": false,
+          "repo": "hub",
+          "worktrees": [
+            {
+              "path": "/home/dev/projects/infra-config",
+              "name": "infra-config",
+              "branch": "main",
+              "how": "edited",
+              "changes": true,
+              "pr": null,
+              "notes": 0,
+              "last_chat": null,
+              "last_harness": null
+            }
+          ]
+        },
+        {
+          "id": "ffc2b3c6-8cc7-496d-a5e5-b9551115e9de",
+          "harness": "claude",
+          "state": "done",
+          "title": "chat-ui-terminal-313bae",
+          "since": 1796327348,
+          "cwd": "/home/dev/projects/hub.chat-ui-terminal",
+          "pane": "%6",
+          "background": false,
+          "repo": "hub",
+          "worktrees": []
+        },
+        {
+          "id": "e3339a81-394a-4491-a152-d4a50cd0dab6",
+          "harness": "claude",
+          "state": "done",
+          "title": "ledger-improve-cf6c74",
+          "since": 1796327240,
+          "cwd": "/home/dev/projects/hub.ledger-improve",
+          "pane": "%3",
+          "background": false,
+          "repo": "hub",
+          "worktrees": [
+            {
+              "path": "/home/dev/projects/hub.ledger-improve",
+              "name": "hub.ledger-improve",
+              "branch": "ledger-improve",
+              "how": "own",
+              "changes": true,
+              "pr": null,
+              "notes": 0,
+              "last_chat": null,
+              "last_harness": null
+            },
+            {
+              "path": "/home/dev/projects/ledger-other-banks",
+              "name": "ledger-other-banks",
+              "branch": "other-banks",
+              "how": "edited",
+              "changes": true,
+              "pr": null,
+              "notes": 0,
+              "last_chat": null,
+              "last_harness": null
+            },
+            {
+              "path": "/home/dev/projects/ledger.wasm-spike",
+              "name": "ledger.wasm-spike",
+              "branch": "wasm-spike",
+              "how": "edited",
+              "changes": true,
+              "pr": null,
+              "notes": 0,
+              "last_chat": null,
+              "last_harness": null
+            },
+            {
+              "path": "/home/dev/.dotfiles",
+              "name": ".dotfiles",
+              "branch": "main",
+              "how": "edited",
+              "changes": true,
+              "pr": null,
+              "notes": 0,
+              "last_chat": null,
+              "last_harness": null
+            },
+            {
+              "path": "/home/dev/projects/ledger.improve",
+              "name": "ledger.improve",
+              "branch": "improve",
+              "how": "edited",
+              "changes": true,
+              "pr": null,
+              "notes": 0,
+              "last_chat": null,
+              "last_harness": null
+            }
+          ]
+        },
+        {
+          "id": "e81d59f0-62fb-4054-922c-a30d7f873c26",
+          "harness": "claude",
+          "state": "done",
+          "title": "ledger-other-integrations-d24eee",
+          "since": 1796327236,
+          "cwd": "/home/dev/projects/hub.ledger-other-integrations",
+          "pane": "%2",
+          "background": false,
+          "repo": "hub",
+          "worktrees": [
+            {
+              "path": "/home/dev/projects/ledger.wasm-spike",
+              "name": "ledger.wasm-spike",
+              "branch": "wasm-spike",
+              "how": "edited",
+              "changes": true,
+              "pr": null,
+              "notes": 0,
+              "last_chat": null,
+              "last_harness": null
+            },
+            {
+              "path": "/home/dev/projects/infra-config",
+              "name": "infra-config",
+              "branch": "main",
+              "how": "edited",
+              "changes": true,
+              "pr": null,
+              "notes": 0,
+              "last_chat": null,
+              "last_harness": null
+            },
+            {
+              "path": "/home/dev/projects/infra-config.static-host",
+              "name": "infra-config.static-host",
+              "branch": "static-host",
+              "how": "edited",
+              "changes": true,
+              "pr": null,
+              "notes": 0,
+              "last_chat": null,
+              "last_harness": null
+            }
+          ]
+        },
+        {
+          "id": "7df140f0-0e9e-4415-90fc-1c9d089dda29",
+          "harness": "claude",
+          "state": "done",
+          "title": "daily-digest-507b49",
+          "since": 1796327235,
+          "cwd": "/home/dev/projects/hub.daily-digest",
+          "pane": "%1",
+          "background": false,
+          "repo": "hub",
+          "worktrees": [
+            {
+              "path": "/home/dev/projects/infra-config",
+              "name": "infra-config",
+              "branch": "main",
+              "how": "edited",
+              "changes": true,
+              "pr": null,
+              "notes": 0,
+              "last_chat": null,
+              "last_harness": null
+            }
+          ]
+        },
+        {
+          "id": "01daa236-68c8-4a88-8b1a-2ab7efd285dc",
+          "harness": "claude",
+          "state": "working",
+          "title": "atlas-rust-app-6aaa89",
+          "since": 1796924732,
+          "cwd": "/home/dev/projects/hub.atlas-rust-app",
+          "pane": "%15",
+          "background": false,
+          "repo": "hub",
+          "worktrees": [
+            {
+              "path": "/home/dev/projects/nvim-atlas.v2",
+              "name": "nvim-atlas.v2",
+              "branch": "v2",
+              "how": "edited",
+              "changes": true,
+              "pr": null,
+              "notes": 0,
+              "last_chat": null,
+              "last_harness": null
+            },
+            {
+              "path": "/home/dev/.dotfiles",
+              "name": ".dotfiles",
+              "branch": "main",
+              "how": "edited",
+              "changes": true,
+              "pr": null,
+              "notes": 0,
+              "last_chat": null,
+              "last_harness": null
+            },
+            {
+              "path": "/home/dev/projects/atlas-rs",
+              "name": "atlas-rs",
+              "branch": "main",
+              "how": "edited",
+              "changes": true,
+              "pr": null,
+              "notes": 0,
+              "last_chat": null,
+              "last_harness": null
+            }
+          ]
+        }
+      ],
+      "untracked": [],
+      "idle": [
+        {
+          "path": "/home/dev/projects/hub.dotfiles-update",
+          "name": "hub.dotfiles-update",
+          "branch": "dotfiles-update",
+          "how": "own",
+          "changes": false,
+          "pr": null,
+          "notes": 0,
+          "last_chat": 1796325768,
+          "last_harness": "claude"
+        },
+        {
+          "path": "/home/dev/projects/hub.self-hosted-git",
+          "name": "hub.self-hosted-git",
+          "branch": "self-hosted-git",
+          "how": "own",
+          "changes": false,
+          "pr": null,
+          "notes": 0,
+          "last_chat": 1796325768,
+          "last_harness": "claude"
+        },
+        {
+          "path": "/home/dev/projects/hub/.claude/worktrees/tmux-statusbar-session-modal-596fe9",
+          "name": "tmux-statusbar-session-modal-596fe9",
+          "branch": null,
+          "how": "own",
+          "changes": false,
+          "pr": null,
+          "notes": 0,
+          "last_chat": 1795292324,
+          "last_harness": "claude"
+        },
+        {
+          "path": "/home/dev/projects/hub.atlas-neovim-bug",
+          "name": "hub.atlas-neovim-bug",
+          "branch": "atlas-neovim-bug",
+          "how": "own",
+          "changes": false,
+          "pr": null,
+          "notes": 0,
+          "last_chat": 1794934833,
+          "last_harness": "claude"
+        },
+        {
+          "path": "/home/dev/projects/hub.ledger-money",
+          "name": "hub.ledger-money",
+          "branch": "ledger-money",
+          "how": "own",
+          "changes": true,
+          "pr": null,
+          "notes": 0,
+          "last_chat": 1794933565,
+          "last_harness": "claude"
+        }
+      ]
+    }
+  ],
+  "all_sessions": null,
+  "all_sessions_folded": true,
+  "messages": []
+}

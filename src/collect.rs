@@ -838,6 +838,7 @@ impl Collector {
                 background: bg.is_some(),
                 repo: Some(repo.name.clone()),
                 worktrees: self.session_worktrees(sf, own.as_deref(), notes),
+                expanded: self.is_open(&format!("session:{}", sf.session_id)),
             };
             rows.push(Row { s, repo, own });
         }
@@ -964,6 +965,7 @@ impl Collector {
                 background: false,
                 repo: Some(repo.name.clone()),
                 worktrees: Vec::new(),
+                expanded: false,
             };
             out.push(Row { s, repo, own });
         }

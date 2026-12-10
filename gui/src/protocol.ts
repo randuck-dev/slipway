@@ -36,6 +36,8 @@ export interface Session {
   background: boolean;
   repo: string | null;
   worktrees: Worktree[];
+  /** Its worktrees are shown (T-9); collapsed by default. */
+  expanded?: boolean;
 }
 
 export interface Section {

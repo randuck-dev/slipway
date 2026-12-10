@@ -71,6 +71,9 @@ pub struct Session {
     /// Own worktree first (when it has changes, notes or a PR), then touched
     /// worktrees with changes or notes (SB-30, SB-31).
     pub worktrees: Vec<Worktree>,
+    /// Its worktrees are shown (T-9); collapsed by default.
+    #[serde(default)]
+    pub expanded: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

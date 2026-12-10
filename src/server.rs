@@ -681,11 +681,11 @@ impl Shared {
         Ok(json!({}))
     }
 
-    /// The All sessions tree starts collapsed, so its keys store "open"
-    /// (ALL-2); the others store "folded".
+    /// The All sessions tree and sessions' worktrees start collapsed, so their
+    /// keys store "open" (ALL-2, T-9); the others store "folded".
     fn fold(&self, key: &str, folded: bool) -> Result<Value, String> {
         self.edit_sections(|s| {
-            if key == "all" || key.starts_with("all:") {
+            if key == "all" || key.starts_with("all:") || key.starts_with("session:") {
                 s.set_folded(&format!("open:{key}"), !folded);
             } else {
                 s.set_folded(key, folded);

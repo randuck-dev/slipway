@@ -4,7 +4,7 @@ import type { Session, Snapshot, Worktree } from "./protocol";
 import { buildRows, fmtDur, idleId, locate } from "./rows";
 
 const session = (id: string, title: string, state: Session["state"]): Session => ({
-  id, harness: "claude", state, title, since: 100, cwd: "/w", pane: "%1", background: false, repo: "app", worktrees: [],
+  id, harness: "claude", state, title, since: 100, cwd: "/w", pane: "%1", background: false, repo: "app", worktrees: [], expanded: true,
 });
 const wt = (name: string): Worktree => ({
   path: `/w/${name}`, name, branch: name, how: "own", changes: true, pr: null, notes: 0, last_chat: null, last_harness: null,

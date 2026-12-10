@@ -39,6 +39,9 @@ function Content({ row, now, defaultHarness }: { row: Row; now: number; defaultH
         <span className="title">{s.title || (s.state === "untracked" ? "(untracked " + s.harness + ")" : "(untitled)")}</span>
         {s.harness !== defaultHarness && <span className="tag">{s.harness}</span>}
         {s.background && <span className="tag">bg</span>}
+        {!s.expanded && s.worktrees.length > 0 && (
+          <span className="count" title="worktrees: → or the arrow opens them">{s.worktrees.length} wt</span>
+        )}
       </span>
       <span className="time">{fmtDur(now - s.since)}</span>
     </>

@@ -62,6 +62,8 @@ impl Row {
             | Kind::AllHeader { folded }
             | Kind::AllRepo { folded, .. }
             | Kind::AllWorktree { folded, .. } => Some((&self.key, *folded)),
+            // A session folds its worktrees (T-9), when it has any.
+            Kind::Session(s) if !s.worktrees.is_empty() => Some((&self.key, !s.expanded)),
             _ => None,
         }
     }
@@ -182,6 +184,11 @@ impl Builder<'_> {
             Kind::Session(s.clone()),
             repo.clone(),
         );
+        // Worktrees only when opened (T-9), or when the filter is looking for one.
+        let filtered = self.filtering() && s.worktrees.iter().any(|w| self.hit(&w.name));
+        if !s.expanded && !filtered {
+            return;
+        }
         for wt in &s.worktrees {
             let wkey = format!("wt:{}:{}", s.id, wt.path);
             let kind = Kind::Worktree {
@@ -415,6 +422,7 @@ pub mod fixtures {
             background: false,
             repo: Some("app".into()),
             worktrees: vec![],
+            expanded: true,
         }
     }
 
@@ -464,6 +472,23 @@ mod tests {
 
     fn keys(rows: &[Row]) -> Vec<&str> {
         rows.iter().map(|r| r.key.as_str()).collect()
+    }
+
+    #[test]
+    fn a_collapsed_session_hides_its_worktrees_until_opened() {
+        let mut snap = snapshot();
+        for r in &mut snap.repos {
+            for s in &mut r.sessions {
+                s.expanded = false;
+            }
+        }
+        let rows = build(&snap, "");
+        assert!(!rows.iter().any(|r| r.key.starts_with("wt:")));
+        let session = rows
+            .iter()
+            .find(|r| matches!(&r.kind, Kind::Session(s) if !s.worktrees.is_empty()))
+            .expect("a session with worktrees");
+        assert_eq!(session.fold(), Some((session.key.as_str(), true)));
     }
 
     #[test]

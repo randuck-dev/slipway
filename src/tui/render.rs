@@ -116,9 +116,16 @@ pub fn row_line(row: &Row, now: i64, tick: usize, default_harness: &str) -> Line
             ));
             spans.push(Span::styled(format!("  {count}"), muted()));
         }
-        Kind::Session(s) | Kind::Untracked(s) => {
-            session_spans(&mut spans, s, now, tick, default_harness)
+        Kind::Session(s) => {
+            session_spans(&mut spans, s, now, tick, default_harness);
+            // Collapsed (T-9): how many worktrees → would show.
+            if !s.expanded && !s.worktrees.is_empty() {
+                let n = s.worktrees.len();
+                let word = if n == 1 { "worktree" } else { "worktrees" };
+                spans.push(Span::styled(format!("  ▸ {n} {word}"), muted()));
+            }
         }
+        Kind::Untracked(s) => session_spans(&mut spans, s, now, tick, default_harness),
         Kind::Worktree { wt, owner } => {
             worktree_spans(&mut spans, wt, owner.is_none(), now, default_harness)
         }
