@@ -23,6 +23,9 @@ export interface Worktree {
   notes: number;
   last_chat: number | null;
   last_harness: string | null;
+  /** Lines added and removed against its review base; null until the server has them. */
+  added?: number | null;
+  removed?: number | null;
 }
 
 export interface Session {
@@ -38,6 +41,11 @@ export interface Session {
   worktrees: Worktree[];
   /** Its worktrees are shown (T-9); collapsed by default. */
   expanded?: boolean;
+  /** Why it waits (input): the harness's message, e.g. the permission it asks for. */
+  detail?: string;
+  last_prompt?: string;
+  /** Branch of its own worktree, also when that worktree has no changes. */
+  branch?: string | null;
 }
 
 export interface Section {

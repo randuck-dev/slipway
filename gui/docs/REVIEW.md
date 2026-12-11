@@ -299,3 +299,14 @@ Contrast ratios are against the sidebar surface (Paper's needs-you colour is 5.6
 It costs nothing to implement: the GUI already uses CSS custom properties; a palette is 14 values. Persist the choice in the GUI settings.
 
 Mockup files: `gui/docs/mockup.html` (v2), `gui/docs/mockup-v1.html` (mouse-first v1). Screenshots live in the hub worktree's `.playwright-mcp/` (`atlas-mockup-v2.png`, `atlas-mockup-v2-palette.png`, `-signal`, `-paper`).
+
+---
+
+## 7. Built (the real GUI, `gui/src`)
+
+The app follows the mockup with real data. Where it differs:
+- **No demo or illustrative data.** The dashed chips are real (PR and CI from the server, `+added −removed` once the server sends them) or absent; `␣d` (demo) is gone.
+- **Splits fit each pane** to its own half (each pane resizes only its own tmux window; one session is never shown twice). The mockup's scaled font is not used there, it is unreadable for wide panes.
+- **`gy` sends `1`, `gn` sends Esc**, only for a Claude session whose `detail` reads like a permission prompt. Esc declining a permission prompt is documented; that `1` selects "Yes" without Enter is not documented (it is the numbered option), so treat `gy` as unverified until tried on a live prompt.
+- Extra keys and commands so nothing of the old GUI is lost: `g r` refresh, `␣a` All sessions, `:start [new] [harness]`, `:side`, `:copynotes`, `:section-rename`, `:section-delete`, `:fit on|off`, `:connect`; the idle group, untracked panes and history are groups of the list.
+- `:colorscheme auto` (the default) follows the system appearance live: Signal in the dark, Paper in the light.
