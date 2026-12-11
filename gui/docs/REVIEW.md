@@ -1,5 +1,7 @@
 # atlas GUI review and redesign proposal
 
+> **Decision (2026-12-11):** the user likes **Signal** (dark) and **Paper** (light) from the palette comparison (section 6). The GUI is to be keyboard-first and vim-inspired (section 5).
+
 Scope: `gui/src/*` as of today, the server model (`src/model.rs`), a real snapshot (`gui/docs/snapshot-sample.json`).
 Mockup of the recommended design: `gui/docs/mockup.html` (open it over http or file, no build). Screenshot: `.playwright-mcp/atlas-mockup.png` in the hub worktree.
 Nothing in the app was changed.
