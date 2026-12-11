@@ -263,8 +263,10 @@ What a client that can't show tmux panes itself needs (the GUI, a remote TUI).
   `cols` and `rows` 0 give the window back tmux's automatic size.
 - ST-6 `scroll {pane, lines}` scrolls the pane's own history (`lines` < 0 is
   back): through tmux copy mode, which ends at the bottom; frames then show
-  that part of the history. Typing first leaves copy mode. A program on the
-  alternate screen (no history) gets ↑/↓ instead, as a terminal would send.
+  that part of the history. Typing first leaves copy mode. A program that
+  turned on mouse reporting (Claude Code full screen does) gets wheel events
+  instead and scrolls itself; one on the alternate screen without mouse
+  reporting gets ↑/↓, as a terminal would send.
   The GUI's wheel uses it.
 - ST-5 A watched pane that closes sends `{"event":"closed","what":[],"pane":"%3"}`.
 

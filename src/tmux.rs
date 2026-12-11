@@ -179,6 +179,20 @@ impl Frame {
     }
 }
 
+/// Mouse wheel events for a program that turned on mouse reporting (ST-6):
+/// one per line, button 64 (up) or 65 (down) at 1-based cell (col, row), in
+/// SGR encoding when the program asked for it, else the X10 encoding.
+pub fn wheel_events(lines: i32, col: u16, row: u16, sgr: bool) -> Vec<u8> {
+    let button: u16 = if lines < 0 { 64 } else { 65 };
+    let one = if sgr {
+        format!("\x1b[<{button};{col};{row}M").into_bytes()
+    } else {
+        let enc = |v: u16| u8::try_from((v + 32).min(255)).unwrap_or(255);
+        vec![0x1b, b'[', b'M', enc(button), enc(col), enc(row)]
+    };
+    one.repeat(lines.unsigned_abs() as usize)
+}
+
 /// A real tmux pane id: `%` and digits (J-1, VW-9).
 pub fn is_pane_id(s: &str) -> bool {
     s.strip_prefix('%')
@@ -592,11 +606,19 @@ impl Tmux {
             "-p",
             "-t",
             pane,
-            "#{alternate_on} #{pane_in_mode}",
+            "#{alternate_on} #{pane_in_mode} #{mouse_any_flag} #{mouse_sgr_flag} #{pane_width} #{pane_height}",
         ])?;
-        let mut it = info.split_whitespace();
-        let (alt, in_mode) = (it.next() == Some("1"), it.next() == Some("1"));
+        let f: Vec<&str> = info.split_whitespace().collect();
+        let flag = |i: usize| f.get(i) == Some(&"1");
+        let num = |i: usize| f.get(i).and_then(|v| v.parse::<u16>().ok()).unwrap_or(1);
+        let (alt, in_mode, mouse, sgr) = (flag(0), flag(1), flag(2), flag(3));
         let n = lines.unsigned_abs().to_string();
+        if !in_mode && mouse {
+            // The program asked for mouse events (Claude Code full screen does):
+            // send it wheel events, as a terminal would, mid-pane.
+            let bytes = wheel_events(lines, num(4) / 2 + 1, num(5) / 2 + 1, sgr);
+            return self.send_bytes(pane, &bytes);
+        }
         if alt && !in_mode {
             let key = if lines < 0 { "Up" } else { "Down" };
             return self
@@ -824,6 +846,18 @@ pub fn cmd_tmux_key() -> i32 {
 mod tests {
     use super::*;
     use std::process::Command;
+
+    #[test]
+    fn wheel_events_are_one_per_line_in_the_asked_encoding() {
+        assert_eq!(
+            wheel_events(-2, 40, 12, true),
+            b"\x1b[<64;40;12M\x1b[<64;40;12M".to_vec()
+        );
+        assert_eq!(
+            wheel_events(1, 1, 1, false),
+            vec![0x1b, b'[', b'M', 97, 33, 33]
+        );
+    }
 
     #[test]
     fn pane_ids_are_percent_and_digits() {
