@@ -51,6 +51,11 @@ pub struct Worktree {
     /// Idle worktrees (SB-42): time of the most recent conversation, and its harness.
     pub last_chat: Option<i64>,
     pub last_harness: Option<String>,
+    /// Lines added and removed against its review base (G-7); None until known.
+    #[serde(default)]
+    pub added: Option<u32>,
+    #[serde(default)]
+    pub removed: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -74,6 +79,15 @@ pub struct Session {
     /// Its worktrees are shown (T-9); collapsed by default.
     #[serde(default)]
     pub expanded: bool,
+    /// Why it waits (`input`): the harness's message, e.g. the permission it asks for (G-7).
+    #[serde(default)]
+    pub detail: String,
+    /// The last prompt it was given (G-7).
+    #[serde(default)]
+    pub last_prompt: String,
+    /// Branch of its own worktree, also when that worktree has no changes (G-7).
+    #[serde(default)]
+    pub branch: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

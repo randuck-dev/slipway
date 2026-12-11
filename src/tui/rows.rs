@@ -423,6 +423,9 @@ pub mod fixtures {
             repo: Some("app".into()),
             worktrees: vec![],
             expanded: true,
+            detail: String::new(),
+            last_prompt: String::new(),
+            branch: None,
         }
     }
 
@@ -437,6 +440,8 @@ pub mod fixtures {
             notes: 0,
             last_chat: None,
             last_harness: None,
+            added: None,
+            removed: None,
         }
     }
 

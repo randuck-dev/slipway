@@ -839,6 +839,11 @@ impl Collector {
                 repo: Some(repo.name.clone()),
                 worktrees: self.session_worktrees(sf, own.as_deref(), notes),
                 expanded: self.is_open(&format!("session:{}", sf.session_id)),
+                detail: sf.detail.clone(),
+                last_prompt: sf.last_prompt.clone(),
+                branch: own
+                    .as_deref()
+                    .and_then(|o| self.branch_in(repo.root.as_deref(), o)),
             };
             rows.push(Row { s, repo, own });
         }
@@ -903,6 +908,8 @@ impl Collector {
             notes: notes.count(owner, Some(path)),
             last_chat: None,
             last_harness: None,
+            added: None,
+            removed: None,
         }
     }
 
@@ -966,6 +973,9 @@ impl Collector {
                 repo: Some(repo.name.clone()),
                 worktrees: Vec::new(),
                 expanded: false,
+                detail: String::new(),
+                last_prompt: String::new(),
+                branch: None,
             };
             out.push(Row { s, repo, own });
         }

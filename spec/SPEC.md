@@ -287,6 +287,18 @@ A desktop app that is only a client of the server, like the TUI.
   PR, refresh, filter.
 - G-4 Updates come from the server's events only; no polling in the GUI. A
   lost connection is retried by itself every 1.5 s.
+- G-6 Keyboard-first and vim-inspired, as in `gui/docs/mockup.html` (v2): the
+  key map in `gui/docs/REVIEW.md` section 5 is the GUI's key map (modes with
+  a status line, counts and motions, folds, `]q`/`[q`, marks, tabs and
+  splits, `␣` leader with which-key, `:` command line). The mouse still
+  works but nothing needs it. Sessions are grouped by attention (needs you,
+  working, your turn, parked over a day) or by repo (`␣g`). States differ by
+  icon shape as well as colour. Palettes Signal (dark) and Paper (light)
+  follow the macOS appearance; `:colorscheme` overrides (Graphite and Rosé
+  Pine stay available).
+- G-7 The model carries what the design needs: a session's `detail` (why it
+  waits), `last_prompt` and `branch`; a worktree's lines `added`/`removed`
+  against its review base.
 - G-5 Built with `bun run tauri build` into `atlas.app`; `bun run tauri dev`
   for development.
 
