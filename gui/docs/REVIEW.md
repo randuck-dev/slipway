@@ -107,3 +107,193 @@ Everything else is client only.
 - **Overview mode:** a full-width sortable table.
 
 Mockup-only things: terminal text, notes, history entries and diffstat numbers are made up (dashed outline or "illustrative" label); sessions, titles, branches, times, touched worktrees and idle worktrees are from `snapshot-sample.json`. "demo: a session asks for input" flips `daily-digest` to input to show the inbox, the toast and quick replies (the snapshot has no session in input right now).
+
+
+---
+
+## 5. Mockup v2: keyboard first, vim-style (second round)
+
+`gui/docs/mockup.html` is now v2 (the first version is kept as `gui/docs/mockup-v1.html`). It is a working model, driven only by the keyboard, on the real snapshot. Open it over http, press `?` for the key map, `␣` for the which-key popup, `:` for the command line. `?nodemo` in the URL turns off the simulated "daily-digest asks for input" that fires after 1 s (the snapshot has no waiting session today); `?theme=graphite` picks a palette.
+
+What changed from v1:
+- **Modes with a lualine-style status bar:** NORMAL, INSERT, COMMAND, SEARCH, plus FIND (palette), PICK (colorscheme), CLEAN, HELP. The bottom row is vim's command line (messages, `:`, `/`, and the pending keys and count in the right corner, like `showcmd`). The focused pane gets an accent line.
+- **Relative line numbers** in the list gutter, so `5j` and `12G` work the way they do in Neovim.
+- **Icons:** one inline SVG set, Lucide-style, 1.5 px non-scaling stroke, 13 to 15 px, nothing downloaded. State is shape and colour: needs you = bell, working = spinning arc, your turn = speech bubble, parked (done more than a day) = moon, untracked = dashed circle, background = layers. Also branch, worktree (folder), PR open / draft (dashed line) / merged / closed, CI pass / fail / pending (check, x, clock), notes, changes (plus-minus), search, terminal.
+- **Honesty about data:** PR numbers, CI, notes on a few worktrees, diffstats and the terminal text are illustrative (dashed chips); everything else comes from `snapshot-sample.json`.
+- The old click-first parts (buttons, tab clicks, hover peek) are gone from the mockup; clicking a list row still moves the cursor. The hover peek of v1 becomes: the main pane follows the cursor (`j`/`k` shows each session's terminal; tabs are the ones you opened with `⏎`).
+
+### INSERT mode and Esc (the one real design decision)
+Claude Code and Pi both use **Esc** themselves (interrupt, Esc Esc to rewind, close menus). So in INSERT mode **Esc is sent to the session**, not used to leave. Leave with **`⌃q`** (the GUI already shows "⌃q sidebar") or the Neovim terminal habit `⌃\ ⌃n`. `⌃[` also leaves in the GUI (in a browser or webview it is not Esc, so the session never sees it). In NORMAL mode Esc does what it does in vim: cancels pending keys, clears search highlight. Entering INSERT: `i`, `a`, or `⏎` on a session row (opens it and starts typing, like nvim-atlas). Rejected: Esc Esc to leave, because it collides with Claude Code's rewind; and leaving on a timeout, which makes Esc feel laggy.
+
+### Key map
+These tables are generated from the `KEYMAP` array in the mockup (`⌃` = Ctrl, `␣` = space, `⏎` = Enter). Counts work on motions (`5j`, `12G`, `2gt`). `.` repeats the last repeatable action (folds, marks, review, send, PR). `u` undoes a section move. `⌘K` is an alias for `␣f`. In a plain browser tab `⌃w` closes the tab, so every `⌃w x` has a twin `␣w x` (LazyVim's window prefix); inside Tauri `⌃w` is free.
+
+**Motions**
+
+| Keys | Does | Where |
+|---|---|---|
+| `j` | down ({n}j) | everywhere |
+| `k` | up | everywhere |
+| `⌃d` | half page down | everywhere |
+| `⌃u` | half page up | everywhere |
+| `g g` | first row | everywhere |
+| `G` | last row ({n}G: row n) | everywhere |
+
+**Panes and splits**
+
+| Keys | Does | Where |
+|---|---|---|
+| `h` | pane left | list,term,term2,insp |
+| `l` | pane right | list,term,term2,insp |
+| `⌃w h` | pane left | everywhere |
+| `⌃w l` | pane right | everywhere |
+| `⌃w j` | pane down | everywhere |
+| `⌃w k` | pane up | everywhere |
+| `⌃w w` | next pane | everywhere |
+| `⌃w s` | split horizontal | everywhere |
+| `⌃w v` | split vertical | everywhere |
+| `⌃w c` | close split | everywhere |
+| `⌃w o` | only this pane | everywhere |
+
+**Modes and commands**
+
+| Keys | Does | Where |
+|---|---|---|
+| `i` | INSERT: type into the session | list,term,term2,insp,ov |
+| `a` | INSERT (append) | list,term,term2,insp,ov |
+| `⏎` | list: open session + INSERT / review worktree / continue idle | list |
+| `:` | command line | everywhere |
+| `/` | search | list,ov |
+| `?` | key map | everywhere |
+
+**Search**
+
+| Keys | Does | Where |
+|---|---|---|
+| `n` | next match | list,ov |
+| `N` | previous match | list,ov |
+
+**Folds (touched worktrees)**
+
+| Keys | Does | Where |
+|---|---|---|
+| `z o` | open fold (show touched worktrees) | list,insp |
+| `z c` | close fold | list,insp |
+| `z a` | toggle fold | list,insp |
+| `z R` | open all folds | list,insp |
+| `z M` | close all folds | list,insp |
+
+**Jump to sessions**
+
+| Keys | Does | Where |
+|---|---|---|
+| `] q` | next session that needs you | everywhere |
+| `[ q` | previous session that needs you | everywhere |
+| `] d` | next session whose turn it is | everywhere |
+| `[ d` | previous done session | everywhere |
+
+**Marks**
+
+| Keys | Does | Where |
+|---|---|---|
+| `m {a-z}` | mark session | list,term,insp |
+| `' {a-z}` | jump to marked session | everywhere |
+| `' '` | jump back | everywhere |
+
+**Tabs**
+
+| Keys | Does | Where |
+|---|---|---|
+| `g t` | next tab ({n}gt: tab n) | everywhere |
+| `g T` | previous tab | everywhere |
+
+**Actions**
+
+| Keys | Does | Where |
+|---|---|---|
+| `g y` | answer yes to a waiting session | list,term,insp |
+| `g n` | answer no to a waiting session | list,term,insp |
+| `.` | repeat last action | everywhere |
+| `u` | undo section move | list |
+
+**Leader (<space>, which-key popup after 250 ms)**
+
+| Keys | Does | Where |
+|---|---|---|
+| `␣ f` | find (palette) | everywhere |
+| `␣ n` | new worktree | everywhere |
+| `␣ r` | review | everywhere |
+| `␣ s` | send notes | everywhere |
+| `␣ x` | clean up | everywhere |
+| `␣ p` | open PR | everywhere |
+| `␣ t` | toggle overview table | everywhere |
+| `␣ c` | colorscheme | everywhere |
+| `␣ g` | group by attention / repo | everywhere |
+| `␣ i` | toggle inspector | everywhere |
+| `␣ q` | close tab | everywhere |
+| `␣ d` | demo: a session asks for input | everywhere |
+| `␣ ?` | key map | everywhere |
+
+**Overview table**
+
+| Keys | Does | Where |
+|---|---|---|
+| `o` | overview: cycle sort | ov |
+| `f` | overview: cycle filter | ov |
+| `q` | overview: back | ov |
+
+**Review screen**
+
+| Keys | Does | Where |
+|---|---|---|
+| `] f` | review: next file | review |
+| `[ f` | review: previous file | review |
+| `] c` | review: next hunk | review |
+| `[ c` | review: previous hunk | review |
+| `a` | review: add a note on this line | review |
+| `q` | review: close | review |
+
+**Command line** (`:`, Tab or `⌃n`/`⌃p` completes, `↑`/`↓` history, `⌃u` clears, `⌃w` deletes a word)
+
+| Command | Does |
+|---|---|
+| `:new <branch>` | new worktree + session, opens it in INSERT (adds a session to the list) |
+| `:review`, `:send`, `:pr`, `:clean` | same as `␣r`, `␣s`, `␣p`, `␣x` |
+| `:section <name>` / `:section -` | move the session into a section (created on the fly) / back; `u` undoes |
+| `:sort state\|time\|name\|branch\|repo` | sort the list and the overview |
+| `:filter all\|input\|done\|working\|idle\|changes` | overview filter |
+| `:group attention\|repo` | list grouping (`␣g` toggles) |
+| `:colorscheme <name>` (`:colo`) | palette, with completion; without a name opens the live-preview picker (`␣c`) |
+| `:split`, `:vsplit`, `:only`, `:close` (`:q`) | panes and tabs |
+| `:go <session>`, `:mark <a-j>` | jump / pin |
+| `:overview`, `:help`, `:simulate`, `:quit` | table, key map, demo, no-op |
+
+Server data needed for this design is the same as section 3: `Session.detail` for the waiting text, `peek` is no longer needed because the pane follows the cursor, diffstats and bulk cleanup as before. `gy`/`gn` (answer a waiting prompt) use the existing `keys` request.
+
+## 6. Colour palette: should Rosé Pine stay?
+
+Rosé Pine is a good terminal theme and the right default for matching tmux, but for *this* job it has three weaknesses (numbers below, WCAG 2.x contrast against the sidebar surface):
+
+1. **The "muted" colour fails.** `#6e6a86` on the surface is **3.2:1** (and 2.9:1 on the selected-row background). Times, branches, harness tags and the relative line numbers are all in that colour. WCAG AA for text is 4.5:1.
+2. **The state colours are not far enough apart for the one distinction that matters.** Done (iris `#c4a7e7`) and working (foam `#9ccfd8`) are both pale cool pastels; under simulated deuteranopia their distance (CIE76 ΔE) drops to **16.9**, the closest pair of the four state colours. Gold (needs you) is fine (10.1:1) but sits next to rose and love in the same pastel family, so "needs you" does not pop against a list full of other pastels.
+3. **Pastel on dark reads as low urgency.** Everything is soft, so the one row that needs you competes with 7 others for attention.
+
+The mockup has a palette switcher (`␣c`, `:colorscheme <name>`, live preview) with four options. Same semantic slots in all of them: needs you, your turn, working, error, ok, accent.
+
+| Palette | Idea | Text | Sub | Muted | Needs you | Your turn | Working | Error | Min state ΔE | Min ΔE (deuteranopia) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Rosé Pine | 12.5 | 5.1 | 3.2 | 10.1 | 7.9 | 9.7 | 5.7 | 42.1 | 16.9 (done/work) |
+| Graphite | 13.4 | 7.6 | 5.4 | 9.7 | 7.2 | 9.1 | 6.3 | 59.8 | 25.3 (work/err) |
+| Signal | 16.9 | 10.3 | 7.2 | 10.1 | 8.1 | 10.0 | 6.6 | 53.4 | 31.9 (input/err) |
+| Paper | 13.2 | 6.7 | 5.5 | 5.6 | 5.4 | 5.6 | 6.0 | 47.5 | 25.3 (input/err) |
+
+Contrast ratios are against the sidebar surface (Paper's needs-you colour is 5.6:1 on the surface and 5.0:1 on the selected row after a last tweak). "Min state ΔE" is the smallest CIE76 colour distance among needs you / your turn / working / error, normal vision and simulated deuteranopia (Machado matrix); above about 25 is comfortably distinguishable, below 20 is hard. Every state also differs by **icon shape**, so colour is never the only signal, but a calm palette still reads faster.
+
+**Recommendation: Graphite as the default**, Rosé Pine kept as an option for matching tmux, Paper for daylight.
+- Needs you is the **only warm, saturated colour** (amber `#ffb347`, 9.7:1), so it pulls the eye in a list of 100. Your turn is a cool blue, working a teal, error a red-pink.
+- Muted text passes AA (5.4:1 on the surface, 4.9:1 on the selected row), so it can stay quiet without failing accessibility.
+- Neutral grey surfaces tire less over long sessions than the purple-tinted ones and do not fight with a Rosé Pine terminal inside the pane (the terminal keeps its own colours).
+- If colour blindness ever matters, Signal has the largest deuteranopia margin (31.9) and the highest contrast; a user setting would be a one-line switch (`:colorscheme signal`).
+It costs nothing to implement: the GUI already uses CSS custom properties; a palette is 14 values. Persist the choice in the GUI settings.
+
+Mockup files: `gui/docs/mockup.html` (v2), `gui/docs/mockup-v1.html` (mouse-first v1). Screenshots live in the hub worktree's `.playwright-mcp/` (`atlas-mockup-v2.png`, `atlas-mockup-v2-palette.png`, `-signal`, `-paper`).

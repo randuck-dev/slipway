@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>atlas - redesign mockup</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--base:#191724;--surface:#1f1d2e;--overlay:#26233a;--muted:#6e6a86;--subtle:#908caa;--text:#e0def4;--love:#eb6f92;--gold:#f6c177;--rose:#ebbcba;--pine:#31748f;--foam:#9ccfd8;--iris:#c4a7e7;--hl-low:#21202e;--hl-med:#403d52;--hl-high:#524f67;
+--ui:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;--mono:"CaskaydiaMono Nerd Font",ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--base);color:var(--text);font:13px/1.4 var(--ui);overflow:hidden;display:grid;grid-template-rows:46px 1fr 26px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+kbd{font-family:var(--mono);font-size:10.5px;color:var(--subtle);background:var(--overlay);border:1px solid var(--hl-low);border-radius:4px;padding:0 5px}
+.mono{font-family:var(--mono)}.muted{color:var(--muted)}.subtle{color:var(--subtle)}
+.c-input{color:var(--gold)}.c-done{color:var(--iris)}.c-work{color:var(--foam)}.c-love{color:var(--love)}.c-foam{color:var(--foam)}.c-gold{color:var(--gold)}
+/* top bar */
+.top{display:flex;align-items:center;gap:12px;padding:0 14px;background:var(--surface);border-bottom:1px solid var(--hl-low)}
+.logo{font-weight:700;letter-spacing:.3px;color:var(--rose);display:flex;gap:7px;align-items:center}
+.logo i{width:10px;height:10px;border-radius:3px;background:linear-gradient(135deg,var(--iris),var(--foam));display:inline-block}
+.search{flex:0 1 420px;display:flex;align-items:center;gap:8px;background:var(--base);border:1px solid var(--hl-low);border-radius:8px;padding:6px 10px;color:var(--muted)}
+.search:hover{border-color:var(--hl-med)}.search span{flex:1;text-align:left}
+.pills{display:flex;gap:6px}
+.pill{display:flex;gap:6px;align-items:center;padding:4px 10px;border-radius:999px;background:var(--overlay);font-size:12px;border:1px solid transparent}
+.pill b{font-weight:600}.pill.hot{border-color:rgba(246,193,119,.5);background:rgba(246,193,119,.1)}
+.pill.hot b{animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.45}}
+.seg{display:flex;background:var(--base);border:1px solid var(--hl-low);border-radius:8px;padding:2px}
+.seg button{padding:3px 11px;border-radius:6px;color:var(--subtle)}.seg button.on{background:var(--overlay);color:var(--text)}
+.sp{flex:1}
+.ghost{padding:5px 10px;border-radius:7px;color:var(--subtle)}.ghost:hover{background:var(--overlay);color:var(--text)}
+/* body */
+.body{display:grid;grid-template-columns:372px 1fr 308px;min-height:0}
+.body.overview{grid-template-columns:1fr}
+.body.noinspect{grid-template-columns:372px 1fr}
+.list{background:var(--surface);border-right:1px solid var(--hl-low);display:flex;flex-direction:column;min-height:0}
+.lhead{display:flex;gap:8px;align-items:center;padding:9px 10px 7px}
+.lhead .seg{flex:1}.lhead .seg button{flex:1}
+.scroll{overflow:auto;min-height:0;flex:1;padding:0 6px 10px}
+.grp{display:flex;align-items:center;gap:8px;padding:12px 8px 5px;font-size:10.5px;text-transform:uppercase;letter-spacing:.9px;color:var(--muted);font-weight:600;cursor:default}
+.grp .n{background:var(--overlay);border-radius:9px;padding:0 7px;letter-spacing:0;font-size:10.5px}
+.grp.attn{color:var(--gold)}.grp.attn .n{background:rgba(246,193,119,.18);color:var(--gold)}
+.grp .tog{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:400;cursor:pointer;color:var(--subtle)}
+.srow{display:grid;grid-template-columns:18px 1fr auto;gap:2px 8px;padding:7px 8px;border-radius:8px;cursor:pointer;position:relative;border:1px solid transparent}
+.srow:hover{background:var(--hl-low)}.srow.sel{background:var(--overlay);border-color:var(--hl-med)}
+.srow.sel::before{content:"";position:absolute;left:-6px;top:9px;bottom:9px;width:3px;border-radius:3px;background:var(--iris)}
+.srow.stale .name{color:var(--subtle)}
+.srow.input{background:linear-gradient(90deg,rgba(246,193,119,.09),transparent 70%)}
+.dot{width:9px;height:9px;border-radius:50%;margin-top:5px;justify-self:center}
+.s-input .dot{background:var(--gold);box-shadow:0 0 0 3px rgba(246,193,119,.2)}
+.s-done .dot{background:var(--iris);border-radius:2px;transform:rotate(45deg) scale(.85)}
+.s-working .dot{border:2px solid var(--hl-high);border-top-color:var(--foam);animation:spin .8s linear infinite;background:none}
+.s-idle .dot{border:1.5px solid var(--muted);background:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t1{display:flex;gap:7px;align-items:baseline;min-width:0}
+.t2{grid-column:2;display:flex;gap:6px;align-items:center;flex-wrap:wrap;color:var(--muted);font-size:11.5px;min-width:0}
+.time{color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.s-input .time{color:var(--gold)}
+.detail{grid-column:2/4;margin-top:3px;padding:5px 8px;border-radius:6px;background:rgba(246,193,119,.1);color:var(--gold);font-size:12px}
+.detail .acts{display:flex;gap:6px;margin-top:5px}
+.qa{padding:2px 9px;border-radius:6px;background:var(--overlay);color:var(--text);font-size:11.5px;border:1px solid var(--hl-med)}
+.qa:hover{border-color:var(--gold)}.qa.go{background:var(--gold);color:var(--base);border-color:var(--gold);font-weight:600}
+.tag{font-size:10.5px;padding:0 6px;border-radius:4px;background:var(--overlay);color:var(--subtle)}
+.chip{display:inline-flex;gap:4px;align-items:center;padding:0 7px;border-radius:999px;background:var(--overlay);color:var(--subtle);font-size:11px;line-height:17px;cursor:pointer;border:1px solid transparent}
+.chip:hover{border-color:var(--hl-med);color:var(--text)}
+.chip.ch{color:var(--gold)}.chip.proposed{border:1px dashed var(--hl-high);background:none}
+.wts{grid-column:2/4;margin-top:4px;border-left:1px solid var(--hl-med);margin-left:2px;padding-left:8px;display:flex;flex-direction:column;gap:1px}
+.wtl{display:flex;gap:7px;align-items:center;padding:2px 6px;border-radius:5px;font-size:12px;color:var(--subtle)}
+.wtl:hover{background:var(--hl-low);color:var(--text)}.wtl .bn{color:var(--muted);font-size:11px}
+.wtl .how{margin-left:auto;font-size:10.5px;color:var(--muted)}
+.idle-row{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:7px;color:var(--subtle)}
+.idle-row:hover{background:var(--hl-low)}.idle-row .go{margin-left:auto;opacity:0}.idle-row:hover .go{opacity:1}
+/* main */
+.main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.tabs{display:flex;gap:2px;padding:6px 8px 0;background:var(--base);border-bottom:1px solid var(--hl-low)}
+.tab{display:flex;align-items:center;gap:7px;padding:6px 12px;border-radius:8px 8px 0 0;color:var(--subtle);max-width:210px;border:1px solid transparent;border-bottom:0}
+.tab .dot{margin:0;width:8px;height:8px}.tab.on{background:var(--surface);color:var(--text);border-color:var(--hl-low)}
+.tab span.l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tab .x{color:var(--muted);margin-left:2px}.tab .x:hover{color:var(--love)}
+.tab:hover:not(.on){background:var(--hl-low)}
+.shead{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--hl-low)}
+.shead{white-space:nowrap}.shead .meta{flex-wrap:nowrap}.shead h2{margin:0;font-size:15px}.shead .meta{display:flex;gap:8px;align-items:center;color:var(--subtle);font-size:12px}
+.btn{padding:5px 11px;border-radius:7px;background:var(--overlay);border:1px solid var(--hl-med);font-size:12px;display:inline-flex;gap:6px;align-items:center}
+.btn:hover{border-color:var(--iris)}.btn.pri{background:var(--iris);color:var(--base);border-color:var(--iris);font-weight:600}
+.btn.warn:hover{border-color:var(--love);color:var(--love)}
+.terms{flex:1;display:grid;gap:1px;background:var(--hl-low);min-height:0}
+.term{background:var(--base);display:flex;flex-direction:column;min-height:0;min-width:0}
+.term .th{padding:5px 12px;font-size:11.5px;color:var(--muted);border-bottom:1px solid var(--hl-low);display:flex;gap:8px;align-items:center}
+.tbody{flex:1;overflow:hidden;padding:12px 16px;font:12.5px/1.55 var(--mono);white-space:pre-wrap;color:var(--text)}
+.tbody .u{color:var(--subtle)}.tbody .ok{color:var(--foam)}.tbody .wa{color:var(--gold)}.tbody .er{color:var(--love)}.tbody .mu{color:var(--muted)}.tbody .hl{color:var(--iris)}
+.tbody .box{border:1px solid var(--gold);border-radius:6px;padding:8px 12px;margin-top:8px;display:block;color:var(--gold)}
+.cursor{display:inline-block;width:7px;height:14px;background:var(--text);vertical-align:-2px;animation:pulse 1s steps(1) infinite}
+.composer{border-top:1px solid var(--hl-low);padding:8px 14px;font:12px var(--mono);color:var(--muted);display:flex;gap:10px;align-items:center;background:var(--surface)}
+.composer .in{flex:1}
+.empty{flex:1;display:grid;place-items:center;text-align:center;color:var(--muted)}
+.empty .big{font-size:16px;color:var(--subtle);margin-bottom:6px}
+/* inspector */
+.insp{background:var(--surface);border-left:1px solid var(--hl-low);display:flex;flex-direction:column;min-height:0}
+.itabs{display:flex;padding:8px 10px 0;gap:2px;border-bottom:1px solid var(--hl-low)}
+.itab{padding:6px 10px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.itab.on{color:var(--text);border-color:var(--iris)}.itab .n{color:var(--gold);margin-left:3px;font-size:11px}
+.isec{padding:12px 12px 4px;font-size:10.5px;letter-spacing:.9px;text-transform:uppercase;color:var(--muted);font-weight:600;display:flex;align-items:center}
+.isec .tog{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:400;color:var(--iris);cursor:pointer}
+.wcard{margin:4px 10px;padding:9px 10px;border-radius:9px;background:var(--base);border:1px solid var(--hl-low)}
+.wcard:hover{border-color:var(--hl-med)}
+.wcard .r1{display:flex;gap:7px;align-items:center}.wcard .r2{margin-top:4px;color:var(--muted);font-size:11.5px;display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.wcard .acts{display:flex;gap:6px;margin-top:8px}
+.add{color:var(--foam)}.del{color:var(--love)}
+.kv{display:grid;grid-template-columns:70px 1fr;gap:5px 8px;padding:8px 14px;font-size:12px}
+.kv dt{color:var(--muted)}.kv dd{margin:0;color:var(--subtle)}
+.hist{margin:2px 10px;padding:6px 8px;border-radius:7px;display:flex;gap:8px;color:var(--subtle)}.hist:hover{background:var(--hl-low)}
+.note{margin:4px 10px;padding:7px 10px;border-left:3px solid var(--gold);border-radius:5px;background:var(--overlay);font-size:12px}
+.note .w{color:var(--muted);font-size:11px;font-family:var(--mono)}
+/* overview table */
+.ov{display:none;flex-direction:column;min-width:0;min-height:0}
+.overview .ov{display:flex}.overview .list,.overview .main,.overview .insp{display:none}
+.ovbar{display:flex;gap:8px;align-items:center;padding:12px 18px}
+.fchip{padding:4px 11px;border-radius:999px;background:var(--surface);border:1px solid var(--hl-low);color:var(--subtle)}
+.fchip.on{background:var(--overlay);color:var(--text);border-color:var(--hl-med)}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+.tw{overflow:auto;padding:0 18px 18px;flex:1}
+th{position:sticky;top:0;background:var(--base);text-align:left;font-weight:600;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.7px;padding:8px 10px;border-bottom:1px solid var(--hl-med);cursor:pointer;white-space:nowrap;user-select:none}
+th:hover{color:var(--text)}th.sorted{color:var(--iris)}
+td{padding:7px 10px;border-bottom:1px solid var(--hl-low);white-space:nowrap}
+tr.r:hover td{background:var(--surface)}tr.r{cursor:pointer}
+td.state .dot{margin:0 8px 0 0;display:inline-block;vertical-align:middle}
+/* palette, toast, peek */
+.scrim{position:fixed;inset:0;background:rgba(25,23,36,.6);display:none;place-items:start center;padding-top:12vh;z-index:50}
+.scrim.on{display:grid}
+.pal{width:620px;background:var(--surface);border:1px solid var(--hl-med);border-radius:14px;box-shadow:0 30px 80px rgba(0,0,0,.6);overflow:hidden}
+.pal input{width:100%;background:none;border:0;outline:0;padding:15px 18px;font:15px var(--ui);color:var(--text);border-bottom:1px solid var(--hl-low)}
+.pal .res{max-height:380px;overflow:auto;padding:6px}
+.pal .ph{padding:8px 10px 3px;font-size:10.5px;letter-spacing:.9px;text-transform:uppercase;color:var(--muted)}
+.pal .it{display:flex;gap:10px;align-items:center;padding:7px 10px;border-radius:8px;cursor:pointer}
+.pal .it.on{background:var(--overlay)}.pal .it .hint{margin-left:auto;color:var(--muted);font-size:11.5px}
+.pal .foot{display:flex;gap:14px;padding:8px 14px;border-top:1px solid var(--hl-low);color:var(--muted);font-size:11.5px}
+.toast{position:fixed;top:56px;right:16px;width:340px;background:rgba(38,35,58,.96);border:1px solid var(--hl-med);border-radius:14px;padding:11px 14px;box-shadow:0 14px 40px rgba(0,0,0,.5);z-index:60;display:none;cursor:pointer}
+.toast.on{display:block}.toast b{color:var(--gold)}
+.peek{position:fixed;width:420px;background:var(--overlay);border:1px solid var(--hl-med);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.55);padding:10px 12px;z-index:40;display:none;pointer-events:none}
+.peek.on{display:block}.peek .pr{color:var(--subtle);font-size:12px;margin-bottom:7px}
+.peek pre{margin:0;font:11.5px/1.5 var(--mono);color:var(--subtle);white-space:pre-wrap;background:var(--base);padding:8px 10px;border-radius:8px}
+.status{display:flex;gap:14px;align-items:center;padding:0 14px;background:var(--surface);border-top:1px solid var(--hl-low);color:var(--muted);font-size:11.5px}
+.status .on{width:7px;height:7px;border-radius:50%;background:var(--foam);display:inline-block;margin-right:6px}
+.status .sp{flex:1}
+.note-flag{font-size:10.5px;color:var(--muted);border:1px dashed var(--hl-high);border-radius:4px;padding:0 5px}
+</style></head>
+<body>
+<div class="top">
+  <div class="logo"><i></i>atlas</div>
+  <button class="search" id="openpal"><span>Jump to a session, worktree or action...</span><kbd>&#8984;K</kbd></button>
+  <div class="pills" id="pills"></div>
+  <div class="sp"></div>
+  <button class="ghost" id="sim" title="Mockup only: pretend a session asks for input">demo: a session asks for input</button>
+  <div class="seg" id="modeseg"><button data-mode="focus" class="on">Focus</button><button data-mode="overview">Overview</button></div>
+  <button class="ghost" id="tinsp" title="Toggle inspector">&#9707;</button>
+</div>
+<div class="body" id="body">
+  <aside class="list">
+    <div class="lhead"><div class="seg" id="grpseg"><button data-g="attention" class="on">Attention</button><button data-g="repo">By repo</button></div>
+      <button class="btn" title="New worktree (n)">+ New</button></div>
+    <div class="scroll" id="slist"></div>
+  </aside>
+  <section class="main" id="main"></section>
+  <aside class="insp" id="insp"></aside>
+  <section class="ov" id="ov"></section>
+</div>
+<div class="status"><span><i class="on"></i>local &middot; atlas serve</span><span id="stinfo"></span><span class="sp"></span><span>&#8984;K palette</span><span>j/k move</span><span>&#9166; open</span><span>r review</span><span>w worktrees</span><span>x clean up</span></div>
+<div class="scrim" id="scrim"><div class="pal"><input id="pin" placeholder="Type to search sessions, worktrees, actions..." autocomplete="off" spellcheck="false"><div class="res" id="pres"></div><div class="foot"><span><kbd>&uarr;&darr;</kbd> move</span><span><kbd>&#9166;</kbd> run</span><span><kbd>esc</kbd> close</span><span style="margin-left:auto">&gt; actions &middot; # worktrees &middot; @ repos</span></div></div></div>
+<div class="toast" id="toast"></div>
+<div class="peek" id="peek"></div>
+<script>
+const SNAP = {"generated":1796924733,"default_harness":"claude","installed":["claude","pi"],"sections":[],"repos":[{"name":"hub","root":"/home/dev/projects/hub","folded":false,"sessions":[{"id":"52404f83-3ca1-40c8-872a-b35a4bfc5022","harness":"claude","state":"done","title":"atlas-experience-d0fd63","since":1796916269,"cwd":"/home/dev/projects/hub.atlas-experience","pane":"%4","background":false,"repo":"hub","worktrees":[]},{"id":"60517bbb-de1d-4b27-a03c-2bff2e7d3760","harness":"claude","state":"done","title":"model-updates-585861","since":1796762716,"cwd":"/home/dev/projects/hub.model-updates","pane":"%11","background":false,"repo":"hub","worktrees":[{"path":"/home/dev/projects/infra-config","name":"infra-config","branch":"main","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null}]},{"id":"f2ccf759-ead5-4905-9bf7-c25e8430e13f","harness":"claude","state":"done","title":"llm-proxy-a9f63f","since":1796330651,"cwd":"/home/dev/projects/hub.llm-proxy","pane":"%8","background":false,"repo":"hub","worktrees":[{"path":"/home/dev/projects/infra-config","name":"infra-config","branch":"main","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null}]},{"id":"ffc2b3c6-8cc7-496d-a5e5-b9551115e9de","harness":"claude","state":"done","title":"chat-ui-terminal-313bae","since":1796327348,"cwd":"/home/dev/projects/hub.chat-ui-terminal","pane":"%6","background":false,"repo":"hub","worktrees":[]},{"id":"e3339a81-394a-4491-a152-d4a50cd0dab6","harness":"claude","state":"done","title":"ledger-improve-cf6c74","since":1796327240,"cwd":"/home/dev/projects/hub.ledger-improve","pane":"%3","background":false,"repo":"hub","worktrees":[{"path":"/home/dev/projects/hub.ledger-improve","name":"hub.ledger-improve","branch":"ledger-improve","how":"own","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null},{"path":"/home/dev/projects/ledger-other-banks","name":"ledger-other-banks","branch":"other-banks","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null},{"path":"/home/dev/projects/ledger.wasm-spike","name":"ledger.wasm-spike","branch":"wasm-spike","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null},{"path":"/home/dev/.dotfiles","name":".dotfiles","branch":"main","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null},{"path":"/home/dev/projects/ledger.improve","name":"ledger.improve","branch":"improve","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null}]},{"id":"e81d59f0-62fb-4054-922c-a30d7f873c26","harness":"claude","state":"done","title":"ledger-other-integrations-d24eee","since":1796327236,"cwd":"/home/dev/projects/hub.ledger-other-integrations","pane":"%2","background":false,"repo":"hub","worktrees":[{"path":"/home/dev/projects/ledger.wasm-spike","name":"ledger.wasm-spike","branch":"wasm-spike","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null},{"path":"/home/dev/projects/infra-config","name":"infra-config","branch":"main","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null},{"path":"/home/dev/projects/infra-config.static-host","name":"infra-config.static-host","branch":"static-host","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null}]},{"id":"7df140f0-0e9e-4415-90fc-1c9d089dda29","harness":"claude","state":"done","title":"daily-digest-507b49","since":1796327235,"cwd":"/home/dev/projects/hub.daily-digest","pane":"%1","background":false,"repo":"hub","worktrees":[{"path":"/home/dev/projects/infra-config","name":"infra-config","branch":"main","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null}]},{"id":"01daa236-68c8-4a88-8b1a-2ab7efd285dc","harness":"claude","state":"working","title":"atlas-rust-app-6aaa89","since":1796924732,"cwd":"/home/dev/projects/hub.atlas-rust-app","pane":"%15","background":false,"repo":"hub","worktrees":[{"path":"/home/dev/projects/nvim-atlas.v2","name":"nvim-atlas.v2","branch":"v2","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null},{"path":"/home/dev/.dotfiles","name":".dotfiles","branch":"main","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null},{"path":"/home/dev/projects/atlas-rs","name":"atlas-rs","branch":"main","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null}]}],"untracked":[],"idle":[{"path":"/home/dev/projects/hub.dotfiles-update","name":"hub.dotfiles-update","branch":"dotfiles-update","how":"own","changes":false,"pr":null,"notes":0,"last_chat":1796325768,"last_harness":"claude"},{"path":"/home/dev/projects/hub.self-hosted-git","name":"hub.self-hosted-git","branch":"self-hosted-git","how":"own","changes":false,"pr":null,"notes":0,"last_chat":1796325768,"last_harness":"claude"},{"path":"/home/dev/projects/hub/.claude/worktrees/tmux-statusbar-session-modal-596fe9","name":"tmux-statusbar-session-modal-596fe9","branch":null,"how":"own","changes":false,"pr":null,"notes":0,"last_chat":1795292324,"last_harness":"claude"},{"path":"/home/dev/projects/hub.atlas-neovim-bug","name":"hub.atlas-neovim-bug","branch":"atlas-neovim-bug","how":"own","changes":false,"pr":null,"notes":0,"last_chat":1794934833,"last_harness":"claude"},{"path":"/home/dev/projects/hub.ledger-money","name":"hub.ledger-money","branch":"ledger-money","how":"own","changes":true,"pr":null,"notes":0,"last_chat":1794933565,"last_harness":"claude"}]}],"all_sessions":null,"all_sessions_folded":true,"messages":[]};
+const NOW = SNAP.generated;
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const dur = (s) => { s = Math.max(0, s); return s < 60 ? s + "s" : s < 3600 ? Math.floor(s/60) + "m" : s < 86400 ? Math.floor(s/3600) + "h" : Math.floor(s/86400) + "d"; };
+const hash = (str) => { let h = 7; for (const c of str) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+const clean = (t) => t.replace(/-[0-9a-f]{6}$/, "");
+
+// ---- model derived from the snapshot (no invented sessions; only a few illustrative extras are flagged) ----
+const repo = SNAP.repos[0];
+const sessions = repo.sessions.map((s) => {
+  const base = s.cwd.split("/").pop();
+  const own = s.worktrees.find((w) => w.how === "own");
+  return Object.assign({}, s, {
+    name: clean(s.title), repoName: repo.name,
+    branch: own ? own.branch : base.replace(/^hub\./, ""),
+    touched: s.worktrees.filter((w) => w.how !== "own"),
+    ownChanges: own ? own.changes : false, detail: "", prompt: null
+  });
+});
+const idle = repo.idle;
+const STALE = 86400;
+let st = { sel: sessions.find((s) => s.state === "working").id, open: [], mode: "focus", group: "attention", expanded: {}, itab: "worktrees", showTouched: {}, split: false, inspector: true, sort: ["since", 1], filter: "all", staleOpen: true };
+st.open = [st.sel, sessions[0].id];
+const byId = (id) => sessions.find((s) => s.id === id);
+const stateWord = (s) => s.state === "input" ? "needs you" : s.state === "done" ? "your turn" : s.state;
+const diffstat = (w) => { const h = hash(w.path); return w.changes ? { f: 1 + h % 9, a: 8 + h % 140, d: h % 60 } : null; };
+
+// ---- list ----
+function srow(s) {
+  const sel = s.id === st.sel, stale = s.state === "done" && NOW - s.since > STALE;
+  const ex = st.expanded[s.id];
+  let h = '<div class="srow s-' + s.state + (sel ? " sel" : "") + (stale ? " stale" : "") + (s.state === "input" ? " input" : "") + '" data-sid="' + s.id + '">';
+  h += '<span class="dot"></span><div class="t1"><span class="name">' + esc(s.name) + "</span>" + (s.harness !== SNAP.default_harness ? '<span class="tag">' + s.harness + "</span>" : "") + '</div><span class="time">' + dur(NOW - s.since) + "</span>";
+  h += '<div class="t2"><span class="mono">&#9095; ' + esc(s.branch) + "</span>";
+  if (s.ownChanges) h += '<span class="chip ch" title="uncommitted changes in its own worktree">&plusmn;</span>';
+  if (s.touched.length) h += '<span class="chip" data-wt="' + s.id + '" title="Touched worktrees are hidden until you ask">' + (ex ? "&#9662;" : "&#9656;") + " " + s.touched.length + " touched</span>";
+  h += "</div>";
+  if (s.state === "input") h += '<div class="detail">' + esc(s.detail) + '<div class="acts"><button class="qa go" data-ans="' + s.id + '">Allow once</button><button class="qa" data-ans="' + s.id + '">Deny</button><button class="qa" data-sid2="' + s.id + '">Open</button></div></div>';
+  if (ex) h += '<div class="wts">' + s.touched.map((w) => '<div class="wtl" data-wpath="' + esc(w.path) + '"><span class="chip ch" style="padding:0 5px">&plusmn;</span>' + esc(w.name) + '<span class="bn mono">' + esc(w.branch || "") + '</span><span class="how">' + w.how + "</span></div>").join("") + "</div>";
+  return h + "</div>";
+}
+function renderList() {
+  const el = $("#slist"); let h = "";
+  if (st.group === "attention") {
+    const need = sessions.filter((s) => s.state === "input").sort((a, b) => a.since - b.since);
+    const work = sessions.filter((s) => s.state === "working");
+    const turn = sessions.filter((s) => s.state === "done" && NOW - s.since <= STALE).sort((a, b) => b.since - a.since);
+    const stale = sessions.filter((s) => s.state === "done" && NOW - s.since > STALE).sort((a, b) => b.since - a.since);
+    if (need.length) h += '<div class="grp attn">Needs you<span class="n">' + need.length + "</span></div>" + need.map(srow).join("");
+    if (work.length) h += '<div class="grp">Working<span class="n">' + work.length + "</span></div>" + work.map(srow).join("");
+    if (turn.length) h += '<div class="grp">Your turn<span class="n">' + turn.length + "</span></div>" + turn.map(srow).join("");
+    if (stale.length) { h += '<div class="grp">Parked &gt; 1 day<span class="n">' + stale.length + '</span><span class="tog" id="tstale">' + (st.staleOpen ? "hide" : "show") + "</span></div>"; if (st.staleOpen) h += stale.map(srow).join(""); }
+  } else {
+    h += '<div class="grp">' + esc(repo.name) + '<span class="n">' + sessions.length + "</span></div>" + sessions.slice().sort((a, b) => b.since - a.since).map(srow).join("");
+    h += '<div class="grp">Idle worktrees<span class="n">' + idle.length + "</span></div>" + idle.map((w) => '<div class="idle-row s-idle" data-wpath="' + esc(w.path) + '"><span class="dot" style="margin:0"></span><span>' + esc(w.name) + '</span><span class="muted mono" style="font-size:11px">' + dur(NOW - w.last_chat) + '</span><button class="qa go" data-cont="' + esc(w.path) + '">Continue</button></div>').join("");
+  }
+  el.innerHTML = h;
+  const c = { input: 0, done: 0, working: 0 }; sessions.forEach((s) => c[s.state]++);
+  $("#pills").innerHTML = '<span class="pill' + (c.input ? " hot" : "") + '"><b class="c-input">&#9679; ' + c.input + '</b> needs you</span><span class="pill"><b class="c-done">&#9670; ' + c.done + '</b> your turn</span><span class="pill"><b class="c-work">&#9685; ' + c.working + "</b> working</span>";
+  $("#stinfo").textContent = sessions.length + " sessions · " + idle.length + " idle worktrees · updated just now";
+}
+
+// ---- fake terminal content (illustration, not data) ----
+function termText(s) {
+  const t = '<span class="u">&gt; ' + esc(s.prompt || "continue with the plan") + "</span>\n\n";
+  if (s.state === "input") return t + '<span class="mu">● Bash(terraform plan -out=tfplan)</span>\n<span class="mu">  ⎿  Plan: 3 to add, 1 to change, 0 to destroy.</span>\n\n<span class="box">' + esc(s.detail) + '\n\n  1. Yes\n  2. Yes, and don\'t ask again for terraform commands\n  3. No, and tell Claude what to do differently</span>';
+  if (s.state === "working") return t + '<span class="mu">● Read(src/rows.ts)</span>\n<span class="mu">● Read(src/Sidebar.tsx)</span>\n<span class="ok">●</span> Reviewing the GUI against the server model. I\'ll write the redesign notes\nand a clickable mockup, without touching app code.\n\n<span class="mu">● Write(gui/docs/REVIEW.md)</span>\n<span class="hl">✳</span> <span class="subtle">Composing… (42s · esc to interrupt)</span>';
+  return t + '<span class="mu">● Edit(' + esc(s.branch) + '/src/main.rs)</span>\n<span class="mu">  ⎿  Updated with 12 additions and 3 removals</span>\n<span class="mu">● Bash(just test)</span>\n<span class="mu">  ⎿  42 passed; 0 failed</span>\n\n<span class="ok">●</span> Done. Everything is committed on <span class="hl">' + esc(s.branch) + "</span>, tests pass.\n  Want me to open a PR, or keep going with the follow-ups?\n";
+}
+function peekText(s) { return termText(s).replace(/<[^>]+>/g, "").replace(/&gt;/g, ">").replace(/&amp;/g, "&").split("\n").filter((x) => x.trim()).slice(-6).join("\n"); }
+
+// ---- main ----
+function termBox(s, i) {
+  return '<div class="term"><div class="th"><span class="dot s-' + s.state + '" style="display:none"></span><b style="color:var(--text)">' + esc(s.name) + '</b><span>' + s.harness + " · " + esc(s.branch) + '</span><span style="margin-left:auto">%' + (4 + i) + '</span></div><div class="tbody">' + termText(s) + '<span class="cursor"></span></div></div>';
+}
+function renderMain() {
+  const s = byId(st.sel); const m = $("#main");
+  if (!s) { m.innerHTML = '<div class="empty"><div><div class="big">Pick a session</div><kbd>⌘K</kbd> to search, or click one on the left</div></div>'; return; }
+  let h = '<div class="tabs">' + st.open.map((id) => { const o = byId(id); return '<div class="tab s-' + o.state + (id === st.sel ? " on" : "") + '" data-tab="' + id + '"><span class="dot"></span><span class="l">' + esc(o.name) + '</span><span class="x" data-close="' + id + '">×</span></div>'; }).join("") + '<span class="sp"></span><button class="ghost" id="tsplit" style="padding:2px 9px">' + (st.split ? "Single" : "Split") + "</button></div>";
+  const ch = s.ownChanges ? '<span class="chip ch">&plusmn; changes</span>' : '<span class="muted">clean</span>';
+  h += '<div class="shead"><span class="dot s-' + s.state + '" style="margin:0"></span><div><h2>' + esc(s.name) + '</h2><div class="meta"><span class="mono">&#9095; ' + esc(s.branch) + "</span>" + ch + "<span>" + stateWord(s) + " for " + dur(NOW - s.since) + "</span><span>" + s.harness + "</span></div></div><span class='sp'></span>";
+  h += '<button class="btn" data-act="review">Review <kbd>r</kbd></button><button class="btn" data-act="notes">Notes <kbd>s</kbd></button><button class="btn" data-act="pr">PR <kbd>o</kbd></button><button class="btn warn" data-act="clean">Clean up <kbd>x</kbd></button></div>';
+  const other = st.split ? (st.open.filter((x) => x !== s.id).map(byId)[0] || sessions.find((x) => x.id !== s.id)) : null;
+  h += '<div class="terms" style="grid-template-columns:' + (other ? "1fr 1fr" : "1fr") + '">' + termBox(s, sessions.indexOf(s)) + (other ? termBox(other, sessions.indexOf(other)) : "") + "</div>";
+  h += '<div class="composer"><span class="c-foam">›</span><span class="in">Type to talk to the session. Keys go straight to the pane.</span><span>⌥↵ queue</span><span>esc back to list</span></div>';
+  m.innerHTML = h;
+}
+
+// ---- inspector ----
+function wcard(w, owner) {
+  const d = diffstat(w);
+  return '<div class="wcard" data-wpath="' + esc(w.path) + '"><div class="r1"><span class="name">' + esc(w.name) + "</span>" + (w.how === "own" ? '<span class="tag">own</span>' : w.how === "edited" ? '<span class="tag">edited</span>' : '<span class="tag">seen</span>') + '</div><div class="r2"><span class="mono">&#9095; ' + esc(w.branch || "detached") + "</span>" + (d ? '<span class="chip proposed" title="Proposed: needs a diffstat from the server">' + d.f + ' files <span class="add">+' + d.a + '</span> <span class="del">−' + d.d + "</span></span>" : '<span class="muted">clean</span>') + (w.pr ? '<span class="chip">#' + w.pr.number + "</span>" : '<span class="chip proposed">no PR</span>') + '</div><div class="acts"><button class="btn" data-act="review">Review</button><button class="btn" data-act="term">Shell</button><button class="btn" data-act="clean">Clean up</button></div></div>';
+}
+function renderInsp() {
+  const s = byId(st.sel); const el = $("#insp");
+  if (!s) { el.innerHTML = ""; return; }
+  const own = s.worktrees.find((w) => w.how === "own") || { path: s.cwd, name: s.cwd.split("/").pop(), branch: s.branch, how: "own", changes: false, pr: null };
+  let h = '<div class="itabs">' + ["worktrees", "notes", "history"].map((t) => '<div class="itab' + (st.itab === t ? " on" : "") + '" data-itab="' + t + '">' + t[0].toUpperCase() + t.slice(1) + (t === "worktrees" && s.touched.length ? '<span class="n">' + s.touched.length + "</span>" : "") + "</div>").join("") + "</div>";
+  if (st.itab === "worktrees") {
+    h += '<div class="isec">Its own worktree</div>' + wcard(own);
+    h += '<div class="isec">Touched worktrees<span class="tog" id="ttouch">' + (st.showTouched[s.id] ? "hide" : "show " + s.touched.length) + "</span></div>";
+    if (!s.touched.length) h += '<div class="muted" style="padding:2px 14px">Stayed in its own worktree.</div>';
+    else if (!st.showTouched[s.id]) h += '<div class="muted" style="padding:2px 14px;font-size:12px">' + s.touched.map((w) => esc(w.name)).slice(0, 3).join(", ") + (s.touched.length > 3 ? " +" + (s.touched.length - 3) : "") + " &middot; hidden until you ask</div>";
+    else h += s.touched.map((w) => wcard(w)).join("");
+    h += '<div class="isec">Session</div><dl class="kv"><dt>harness</dt><dd>' + s.harness + '</dd><dt>pane</dt><dd class="mono">' + s.pane + '</dd><dt>cwd</dt><dd class="mono" style="word-break:break-all">' + esc(s.cwd.replace("/home/dev", "~")) + "</dd><dt>state</dt><dd>" + stateWord(s) + " since " + dur(NOW - s.since) + " ago</dd></dl>";
+  } else if (st.itab === "notes") {
+    h += '<div class="isec">Pending notes<span class="tog">Send all &#8984;&#9166;</span></div>';
+    h += '<div class="note"><div class="w">src/main.rs:84-91</div>Extract this into its own function, the retry loop is duplicated below.</div><div class="note"><div class="w">README.md:12</div>Mention the new flag.</div><div class="muted" style="padding:6px 14px;font-size:11.5px">Illustrative: the snapshot has 0 notes today.</div>';
+  } else {
+    h += '<div class="isec">Earlier conversations in this worktree</div>';
+    [["Fix the flaky retry test", "3d"], ["Add --json to status", "6d"], ["(untitled) 9f3a1c", "9d"]].forEach((x) => { h += '<div class="hist"><span class="muted">○</span><span style="flex:1">' + x[0] + '</span><span class="muted">' + x[1] + "</span></div>"; });
+    h += '<div class="muted" style="padding:6px 14px;font-size:11.5px">Illustrative: from "All sessions" history.</div>';
+  }
+  el.innerHTML = h;
+}
+
+// ---- overview table ----
+function renderOv() {
+  const rows = sessions.map((s) => ({ k: "s", id: s.id, state: s.state, name: s.name, repo: s.repoName, branch: s.branch, harness: s.harness, touched: s.touched.length, ch: s.ownChanges || s.touched.some((w) => w.changes) ? 1 : 0, pr: "", ci: "", notes: 0, since: NOW - s.since }))
+    .concat(idle.map((w) => ({ k: "i", id: w.path, state: "idle", name: w.name, repo: repo.name, branch: w.branch || "", harness: w.last_harness, touched: 0, ch: w.changes ? 1 : 0, pr: "", ci: "", notes: 0, since: NOW - w.last_chat })));
+  const order = { input: 0, done: 1, working: 2, idle: 3 };
+  let r = rows.filter((x) => st.filter === "all" || (st.filter === "changes" ? x.ch : x.state === st.filter));
+  const [key, dir] = st.sort;
+  r.sort((a, b) => { let x = key === "state" ? order[a.state] : a[key === "since" ? "since" : key], y = key === "state" ? order[b.state] : b[key === "since" ? "since" : key]; if (key === "since") { x = a.since; y = b.since; dir; return (x - y) * dir * -1; } return (x > y ? 1 : x < y ? -1 : 0) * dir; });
+  const cols = [["state", "State"], ["name", "Session / worktree"], ["repo", "Repo"], ["branch", "Branch"], ["harness", "Harness"], ["touched", "Touched"], ["ch", "Changes"], ["pr", "PR"], ["ci", "CI"], ["notes", "Notes"], ["since", "In state"]];
+  let h = '<div class="ovbar"><b style="font-size:15px">Overview</b><span class="muted">every session and idle worktree, sortable. Click a header.</span><span class="sp"></span>' + [["all", "All"], ["input", "Needs you"], ["done", "Your turn"], ["working", "Working"], ["idle", "Idle"], ["changes", "Has changes"]].map((f) => '<button class="fchip' + (st.filter === f[0] ? " on" : "") + '" data-f="' + f[0] + '">' + f[1] + "</button>").join("") + "</div>";
+  h += '<div class="tw"><table><thead><tr>' + cols.map((c) => '<th data-sort="' + c[0] + '" class="' + (st.sort[0] === c[0] ? "sorted" : "") + '">' + c[1] + (st.sort[0] === c[0] ? (st.sort[1] > 0 ? " ▴" : " ▾") : "") + "</th>").join("") + "</tr></thead><tbody>";
+  h += r.map((x) => '<tr class="r" data-ov="' + esc(x.id) + '" data-k="' + x.k + '"><td class="state s-' + x.state + '"><span class="dot"></span>' + (x.state === "input" ? "needs you" : x.state === "done" ? "your turn" : x.state) + '</td><td><b>' + esc(x.name) + '</b></td><td class="muted">' + esc(x.repo) + '</td><td class="mono subtle">' + esc(x.branch) + '</td><td class="muted">' + x.harness + '</td><td>' + (x.touched ? x.touched : '<span class="muted">—</span>') + '</td><td>' + (x.ch ? '<span class="c-gold">±</span>' : '<span class="muted">—</span>') + '</td><td class="muted">—</td><td class="muted">—</td><td class="muted">—</td><td class="muted">' + dur(x.since) + "</td></tr>").join("");
+  $("#ov").innerHTML = h + "</tbody></table></div>";
+}
+
+// ---- palette ----
+let pal = { items: [], i: 0 };
+function palItems(q) {
+  const out = [];
+  const add = (g, label, hint, run, glyph) => out.push({ g, label, hint, run, glyph });
+  let mode = "";
+  if (q[0] === ">" || q[0] === "#" || q[0] === "@") { mode = q[0]; q = q.slice(1); }
+  q = q.trim().toLowerCase();
+  const m = (t) => !q || t.toLowerCase().includes(q);
+  if (!mode) sessions.slice().sort((a, b) => ({ input: 0, done: 1, working: 2 }[a.state] - { input: 0, done: 1, working: 2 }[b.state]) || b.since - a.since).forEach((s) => { if (m(s.name + " " + s.branch)) add("Sessions", s.name, stateWord(s) + " · " + dur(NOW - s.since), () => focus(s.id), '<span class="dot s-' + s.state + '" style="margin:0;display:inline-block"></span>'); });
+  if (!mode || mode === "#") { const seen = {}; sessions.forEach((s) => s.worktrees.concat(idle).forEach((w) => { if (!seen[w.path] && m(w.name + " " + (w.branch || ""))) { seen[w.path] = 1; add("Worktrees", w.name, w.branch || "", () => { st.itab = "worktrees"; render(); }, '<span class="muted">&#9095;</span>'); } })); }
+  if (!mode || mode === ">") [["New worktree in hub", "n"], ["Clean up landed work (3 candidates)", "x"], ["Review changes of selected session", "r"], ["Send notes to selected session", "s"], ["Toggle Overview", "⌘O"], ["Refresh", "⌘R"]].forEach((a) => { if (m(a[0])) add("Actions", a[0], a[1], a[0].includes("Overview") ? () => setMode(st.mode === "focus" ? "overview" : "focus") : () => {}, '<span class="c-done">→</span>'); });
+  return out;
+}
+function renderPal() {
+  const q = $("#pin").value; pal.items = palItems(q); pal.i = Math.min(pal.i, Math.max(0, pal.items.length - 1));
+  let h = "", last = "";
+  pal.items.forEach((it, i) => { if (it.g !== last) { h += '<div class="ph">' + it.g + "</div>"; last = it.g; } h += '<div class="it' + (i === pal.i ? " on" : "") + '" data-pi="' + i + '">' + it.glyph + "<span>" + esc(it.label) + '</span><span class="hint">' + esc(it.hint) + "</span></div>"; });
+  $("#pres").innerHTML = h || '<div class="muted" style="padding:14px">Nothing matches.</div>';
+  const on = $("#pres .it.on"); if (on) on.scrollIntoView({ block: "nearest" });
+}
+function openPal() { $("#scrim").classList.add("on"); $("#pin").value = ""; pal.i = 0; renderPal(); $("#pin").focus(); }
+function closePal() { $("#scrim").classList.remove("on"); }
+
+// ---- actions ----
+function focus(id) { st.sel = id; if (!st.open.includes(id)) st.open.push(id); st.mode = "focus"; render(); }
+function setMode(m) { st.mode = m; render(); }
+function toast(html, id) { const t = $("#toast"); t.innerHTML = html; t.classList.add("on"); t.onclick = () => { t.classList.remove("on"); if (id) focus(id); }; clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 7000); }
+function render() {
+  $("#body").className = "body" + (st.mode === "overview" ? " overview" : st.inspector ? "" : " noinspect");
+  document.querySelectorAll("#modeseg button").forEach((b) => b.classList.toggle("on", b.dataset.mode === st.mode));
+  document.querySelectorAll("#grpseg button").forEach((b) => b.classList.toggle("on", b.dataset.g === st.group));
+  renderList(); if (st.mode === "overview") renderOv(); else { renderMain(); if (st.inspector) renderInsp(); }
+}
+document.addEventListener("click", (e) => {
+  const t = e.target; const c = (sel) => t.closest(sel);
+  let x;
+  if ((x = c("[data-ans]"))) { const s = byId(x.dataset.ans); s.state = "working"; s.detail = ""; render(); toast("<b>Sent.</b> " + esc(s.name) + " continues.", null); return; }
+  if ((x = c("[data-cont]"))) { toast("Continuing in the background: <b>" + esc(x.dataset.cont.split("/").pop()) + "</b>", null); return; }
+  if ((x = c("[data-wt]"))) { st.expanded[x.dataset.wt] = !st.expanded[x.dataset.wt]; renderList(); e.stopPropagation(); return; }
+  if ((x = c("[data-sid2]"))) { focus(x.dataset.sid2); return; }
+  if ((x = c("[data-sid]"))) { focus(x.dataset.sid); return; }
+  if (c("#tstale")) { st.staleOpen = !st.staleOpen; renderList(); return; }
+  if ((x = c("[data-close]"))) { const id = x.dataset.close; st.open = st.open.filter((o) => o !== id); if (st.sel === id) st.sel = st.open[0] || null; render(); e.stopPropagation(); return; }
+  if ((x = c("[data-tab]"))) { st.sel = x.dataset.tab; render(); return; }
+  if ((x = c("[data-itab]"))) { st.itab = x.dataset.itab; renderInsp(); return; }
+  if (c("#ttouch")) { st.showTouched[st.sel] = !st.showTouched[st.sel]; renderInsp(); return; }
+  if (c("#tsplit")) { st.split = !st.split; renderMain(); return; }
+  if ((x = c("[data-g]"))) { st.group = x.dataset.g; render(); return; }
+  if ((x = c("[data-mode]"))) { setMode(x.dataset.mode); return; }
+  if (c("#tinsp")) { st.inspector = !st.inspector; render(); return; }
+  if (c("#openpal")) { openPal(); return; }
+  if (c("#sim")) { const s = sessions.find((q) => q.state === "done" && q.name === "daily-digest"); s.state = "input"; s.since = NOW; s.detail = "Claude needs your permission to run: terraform apply tfplan"; s.prompt = "apply the plan"; render(); toast('<b>&#9679; needs you</b> · daily-digest<br><span class="subtle">Claude needs your permission to run: terraform apply tfplan</span>', s.id); return; }
+  if ((x = c("[data-f]"))) { st.filter = x.dataset.f; renderOv(); return; }
+  if ((x = c("[data-sort]"))) { const k = x.dataset.sort; st.sort = st.sort[0] === k ? [k, -st.sort[1]] : [k, 1]; renderOv(); return; }
+  if ((x = c("[data-ov]"))) { if (x.dataset.k === "s") focus(x.dataset.ov); else toast("Idle worktree: <b>Continue</b>, <b>Start new</b>, <b>Review</b>, <b>Clean up</b>", null); return; }
+  if ((x = c("[data-pi]"))) { const it = pal.items[+x.dataset.pi]; closePal(); it.run(); return; }
+  if (t.id === "scrim") { closePal(); return; }
+  if ((x = c("[data-act]"))) { const a = x.dataset.act; toast(a === "review" ? "Opens the <b>review</b> in the main area (file list, diff, notes)." : a === "clean" ? "Opens the <b>cleanup plan</b> as a sheet, with the reason per worktree." : "(mockup) " + a, null); }
+});
+document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === "k") { e.preventDefault(); openPal(); return; }
+  if ($("#scrim").classList.contains("on")) {
+    if (e.key === "Escape") closePal();
+    else if (e.key === "ArrowDown") { e.preventDefault(); pal.i = Math.min(pal.i + 1, pal.items.length - 1); renderPal(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); pal.i = Math.max(pal.i - 1, 0); renderPal(); }
+    else if (e.key === "Enter") { const it = pal.items[pal.i]; if (it) { closePal(); it.run(); } }
+    return;
+  }
+  if (e.key === "j" || e.key === "k") { const ids = [...document.querySelectorAll("#slist [data-sid]")].map((n) => n.dataset.sid); const i = ids.indexOf(st.sel); const n = ids[Math.max(0, Math.min(ids.length - 1, i + (e.key === "j" ? 1 : -1)))]; if (n) { st.sel = n; if (!st.open.includes(n)) st.open.push(n); render(); } }
+  if (e.key === "w") { st.showTouched[st.sel] = !st.showTouched[st.sel]; st.itab = "worktrees"; render(); }
+});
+$("#pin").addEventListener("input", () => { pal.i = 0; renderPal(); });
+// hover peek
+let pt; const peek = $("#peek");
+document.addEventListener("mouseover", (e) => {
+  const r = e.target.closest(".srow"); clearTimeout(pt);
+  if (!r) { peek.classList.remove("on"); return; }
+  const s = byId(r.dataset.sid); if (!s || s.id === st.sel) { peek.classList.remove("on"); return; }
+  pt = setTimeout(() => { const b = r.getBoundingClientRect(); peek.innerHTML = '<div class="pr"><b style="color:var(--text)">' + esc(s.name) + "</b> · " + stateWord(s) + " " + dur(NOW - s.since) + '</div><pre>' + esc(peekText(s)) + "</pre>"; peek.style.left = b.right + 10 + "px"; peek.style.top = Math.min(b.top, innerHeight - 220) + "px"; peek.classList.add("on"); }, 350);
+});
+render();
+</script></body></html>

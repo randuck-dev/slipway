@@ -1,382 +1,638 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>atlas - redesign mockup</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<style>
-:root{--base:#191724;--surface:#1f1d2e;--overlay:#26233a;--muted:#6e6a86;--subtle:#908caa;--text:#e0def4;--love:#eb6f92;--gold:#f6c177;--rose:#ebbcba;--pine:#31748f;--foam:#9ccfd8;--iris:#c4a7e7;--hl-low:#21202e;--hl-med:#403d52;--hl-high:#524f67;
---ui:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;--mono:"CaskaydiaMono Nerd Font",ui-monospace,Menlo,Consolas,monospace}
+<html lang="en"><head><meta charset="utf-8"><title>atlas - redesign mockup v2 (keyboard first)</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>
 *{box-sizing:border-box}html,body{height:100%;margin:0}
-body{background:var(--base);color:var(--text);font:13px/1.4 var(--ui);overflow:hidden;display:grid;grid-template-rows:46px 1fr 26px}
-button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
-kbd{font-family:var(--mono);font-size:10.5px;color:var(--subtle);background:var(--overlay);border:1px solid var(--hl-low);border-radius:4px;padding:0 5px}
-.mono{font-family:var(--mono)}.muted{color:var(--muted)}.subtle{color:var(--subtle)}
-.c-input{color:var(--gold)}.c-done{color:var(--iris)}.c-work{color:var(--foam)}.c-love{color:var(--love)}.c-foam{color:var(--foam)}.c-gold{color:var(--gold)}
-/* top bar */
-.top{display:flex;align-items:center;gap:12px;padding:0 14px;background:var(--surface);border-bottom:1px solid var(--hl-low)}
-.logo{font-weight:700;letter-spacing:.3px;color:var(--rose);display:flex;gap:7px;align-items:center}
-.logo i{width:10px;height:10px;border-radius:3px;background:linear-gradient(135deg,var(--iris),var(--foam));display:inline-block}
-.search{flex:0 1 420px;display:flex;align-items:center;gap:8px;background:var(--base);border:1px solid var(--hl-low);border-radius:8px;padding:6px 10px;color:var(--muted)}
-.search:hover{border-color:var(--hl-med)}.search span{flex:1;text-align:left}
-.pills{display:flex;gap:6px}
-.pill{display:flex;gap:6px;align-items:center;padding:4px 10px;border-radius:999px;background:var(--overlay);font-size:12px;border:1px solid transparent}
-.pill b{font-weight:600}.pill.hot{border-color:rgba(246,193,119,.5);background:rgba(246,193,119,.1)}
-.pill.hot b{animation:pulse 1.6s infinite}
-@keyframes pulse{50%{opacity:.45}}
-.seg{display:flex;background:var(--base);border:1px solid var(--hl-low);border-radius:8px;padding:2px}
-.seg button{padding:3px 11px;border-radius:6px;color:var(--subtle)}.seg button.on{background:var(--overlay);color:var(--text)}
-.sp{flex:1}
-.ghost{padding:5px 10px;border-radius:7px;color:var(--subtle)}.ghost:hover{background:var(--overlay);color:var(--text)}
-/* body */
-.body{display:grid;grid-template-columns:372px 1fr 308px;min-height:0}
-.body.overview{grid-template-columns:1fr}
-.body.noinspect{grid-template-columns:372px 1fr}
-.list{background:var(--surface);border-right:1px solid var(--hl-low);display:flex;flex-direction:column;min-height:0}
-.lhead{display:flex;gap:8px;align-items:center;padding:9px 10px 7px}
-.lhead .seg{flex:1}.lhead .seg button{flex:1}
-.scroll{overflow:auto;min-height:0;flex:1;padding:0 6px 10px}
-.grp{display:flex;align-items:center;gap:8px;padding:12px 8px 5px;font-size:10.5px;text-transform:uppercase;letter-spacing:.9px;color:var(--muted);font-weight:600;cursor:default}
-.grp .n{background:var(--overlay);border-radius:9px;padding:0 7px;letter-spacing:0;font-size:10.5px}
-.grp.attn{color:var(--gold)}.grp.attn .n{background:rgba(246,193,119,.18);color:var(--gold)}
-.grp .tog{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:400;cursor:pointer;color:var(--subtle)}
-.srow{display:grid;grid-template-columns:18px 1fr auto;gap:2px 8px;padding:7px 8px;border-radius:8px;cursor:pointer;position:relative;border:1px solid transparent}
-.srow:hover{background:var(--hl-low)}.srow.sel{background:var(--overlay);border-color:var(--hl-med)}
-.srow.sel::before{content:"";position:absolute;left:-6px;top:9px;bottom:9px;width:3px;border-radius:3px;background:var(--iris)}
-.srow.stale .name{color:var(--subtle)}
-.srow.input{background:linear-gradient(90deg,rgba(246,193,119,.09),transparent 70%)}
-.dot{width:9px;height:9px;border-radius:50%;margin-top:5px;justify-self:center}
-.s-input .dot{background:var(--gold);box-shadow:0 0 0 3px rgba(246,193,119,.2)}
-.s-done .dot{background:var(--iris);border-radius:2px;transform:rotate(45deg) scale(.85)}
-.s-working .dot{border:2px solid var(--hl-high);border-top-color:var(--foam);animation:spin .8s linear infinite;background:none}
-.s-idle .dot{border:1.5px solid var(--muted);background:none}
-@keyframes spin{to{transform:rotate(360deg)}}
-.name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.t1{display:flex;gap:7px;align-items:baseline;min-width:0}
-.t2{grid-column:2;display:flex;gap:6px;align-items:center;flex-wrap:wrap;color:var(--muted);font-size:11.5px;min-width:0}
-.time{color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.s-input .time{color:var(--gold)}
-.detail{grid-column:2/4;margin-top:3px;padding:5px 8px;border-radius:6px;background:rgba(246,193,119,.1);color:var(--gold);font-size:12px}
-.detail .acts{display:flex;gap:6px;margin-top:5px}
-.qa{padding:2px 9px;border-radius:6px;background:var(--overlay);color:var(--text);font-size:11.5px;border:1px solid var(--hl-med)}
-.qa:hover{border-color:var(--gold)}.qa.go{background:var(--gold);color:var(--base);border-color:var(--gold);font-weight:600}
-.tag{font-size:10.5px;padding:0 6px;border-radius:4px;background:var(--overlay);color:var(--subtle)}
-.chip{display:inline-flex;gap:4px;align-items:center;padding:0 7px;border-radius:999px;background:var(--overlay);color:var(--subtle);font-size:11px;line-height:17px;cursor:pointer;border:1px solid transparent}
-.chip:hover{border-color:var(--hl-med);color:var(--text)}
-.chip.ch{color:var(--gold)}.chip.proposed{border:1px dashed var(--hl-high);background:none}
-.wts{grid-column:2/4;margin-top:4px;border-left:1px solid var(--hl-med);margin-left:2px;padding-left:8px;display:flex;flex-direction:column;gap:1px}
-.wtl{display:flex;gap:7px;align-items:center;padding:2px 6px;border-radius:5px;font-size:12px;color:var(--subtle)}
-.wtl:hover{background:var(--hl-low);color:var(--text)}.wtl .bn{color:var(--muted);font-size:11px}
-.wtl .how{margin-left:auto;font-size:10.5px;color:var(--muted)}
-.idle-row{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:7px;color:var(--subtle)}
-.idle-row:hover{background:var(--hl-low)}.idle-row .go{margin-left:auto;opacity:0}.idle-row:hover .go{opacity:1}
-/* main */
-.main{display:flex;flex-direction:column;min-width:0;min-height:0}
-.tabs{display:flex;gap:2px;padding:6px 8px 0;background:var(--base);border-bottom:1px solid var(--hl-low)}
-.tab{display:flex;align-items:center;gap:7px;padding:6px 12px;border-radius:8px 8px 0 0;color:var(--subtle);max-width:210px;border:1px solid transparent;border-bottom:0}
-.tab .dot{margin:0;width:8px;height:8px}.tab.on{background:var(--surface);color:var(--text);border-color:var(--hl-low)}
-.tab span.l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tab .x{color:var(--muted);margin-left:2px}.tab .x:hover{color:var(--love)}
-.tab:hover:not(.on){background:var(--hl-low)}
-.shead{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--hl-low)}
-.shead{white-space:nowrap}.shead .meta{flex-wrap:nowrap}.shead h2{margin:0;font-size:15px}.shead .meta{display:flex;gap:8px;align-items:center;color:var(--subtle);font-size:12px}
-.btn{padding:5px 11px;border-radius:7px;background:var(--overlay);border:1px solid var(--hl-med);font-size:12px;display:inline-flex;gap:6px;align-items:center}
-.btn:hover{border-color:var(--iris)}.btn.pri{background:var(--iris);color:var(--base);border-color:var(--iris);font-weight:600}
-.btn.warn:hover{border-color:var(--love);color:var(--love)}
-.terms{flex:1;display:grid;gap:1px;background:var(--hl-low);min-height:0}
-.term{background:var(--base);display:flex;flex-direction:column;min-height:0;min-width:0}
-.term .th{padding:5px 12px;font-size:11.5px;color:var(--muted);border-bottom:1px solid var(--hl-low);display:flex;gap:8px;align-items:center}
-.tbody{flex:1;overflow:hidden;padding:12px 16px;font:12.5px/1.55 var(--mono);white-space:pre-wrap;color:var(--text)}
-.tbody .u{color:var(--subtle)}.tbody .ok{color:var(--foam)}.tbody .wa{color:var(--gold)}.tbody .er{color:var(--love)}.tbody .mu{color:var(--muted)}.tbody .hl{color:var(--iris)}
-.tbody .box{border:1px solid var(--gold);border-radius:6px;padding:8px 12px;margin-top:8px;display:block;color:var(--gold)}
-.cursor{display:inline-block;width:7px;height:14px;background:var(--text);vertical-align:-2px;animation:pulse 1s steps(1) infinite}
-.composer{border-top:1px solid var(--hl-low);padding:8px 14px;font:12px var(--mono);color:var(--muted);display:flex;gap:10px;align-items:center;background:var(--surface)}
-.composer .in{flex:1}
-.empty{flex:1;display:grid;place-items:center;text-align:center;color:var(--muted)}
-.empty .big{font-size:16px;color:var(--subtle);margin-bottom:6px}
-/* inspector */
-.insp{background:var(--surface);border-left:1px solid var(--hl-low);display:flex;flex-direction:column;min-height:0}
-.itabs{display:flex;padding:8px 10px 0;gap:2px;border-bottom:1px solid var(--hl-low)}
-.itab{padding:6px 10px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
-.itab.on{color:var(--text);border-color:var(--iris)}.itab .n{color:var(--gold);margin-left:3px;font-size:11px}
-.isec{padding:12px 12px 4px;font-size:10.5px;letter-spacing:.9px;text-transform:uppercase;color:var(--muted);font-weight:600;display:flex;align-items:center}
-.isec .tog{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:400;color:var(--iris);cursor:pointer}
-.wcard{margin:4px 10px;padding:9px 10px;border-radius:9px;background:var(--base);border:1px solid var(--hl-low)}
-.wcard:hover{border-color:var(--hl-med)}
-.wcard .r1{display:flex;gap:7px;align-items:center}.wcard .r2{margin-top:4px;color:var(--muted);font-size:11.5px;display:flex;gap:7px;align-items:center;flex-wrap:wrap}
-.wcard .acts{display:flex;gap:6px;margin-top:8px}
-.add{color:var(--foam)}.del{color:var(--love)}
-.kv{display:grid;grid-template-columns:70px 1fr;gap:5px 8px;padding:8px 14px;font-size:12px}
-.kv dt{color:var(--muted)}.kv dd{margin:0;color:var(--subtle)}
-.hist{margin:2px 10px;padding:6px 8px;border-radius:7px;display:flex;gap:8px;color:var(--subtle)}.hist:hover{background:var(--hl-low)}
-.note{margin:4px 10px;padding:7px 10px;border-left:3px solid var(--gold);border-radius:5px;background:var(--overlay);font-size:12px}
-.note .w{color:var(--muted);font-size:11px;font-family:var(--mono)}
-/* overview table */
-.ov{display:none;flex-direction:column;min-width:0;min-height:0}
-.overview .ov{display:flex}.overview .list,.overview .main,.overview .insp{display:none}
-.ovbar{display:flex;gap:8px;align-items:center;padding:12px 18px}
-.fchip{padding:4px 11px;border-radius:999px;background:var(--surface);border:1px solid var(--hl-low);color:var(--subtle)}
-.fchip.on{background:var(--overlay);color:var(--text);border-color:var(--hl-med)}
-table{border-collapse:collapse;width:100%;font-size:12.5px}
-.tw{overflow:auto;padding:0 18px 18px;flex:1}
-th{position:sticky;top:0;background:var(--base);text-align:left;font-weight:600;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.7px;padding:8px 10px;border-bottom:1px solid var(--hl-med);cursor:pointer;white-space:nowrap;user-select:none}
-th:hover{color:var(--text)}th.sorted{color:var(--iris)}
-td{padding:7px 10px;border-bottom:1px solid var(--hl-low);white-space:nowrap}
-tr.r:hover td{background:var(--surface)}tr.r{cursor:pointer}
-td.state .dot{margin:0 8px 0 0;display:inline-block;vertical-align:middle}
-/* palette, toast, peek */
-.scrim{position:fixed;inset:0;background:rgba(25,23,36,.6);display:none;place-items:start center;padding-top:12vh;z-index:50}
-.scrim.on{display:grid}
-.pal{width:620px;background:var(--surface);border:1px solid var(--hl-med);border-radius:14px;box-shadow:0 30px 80px rgba(0,0,0,.6);overflow:hidden}
-.pal input{width:100%;background:none;border:0;outline:0;padding:15px 18px;font:15px var(--ui);color:var(--text);border-bottom:1px solid var(--hl-low)}
-.pal .res{max-height:380px;overflow:auto;padding:6px}
-.pal .ph{padding:8px 10px 3px;font-size:10.5px;letter-spacing:.9px;text-transform:uppercase;color:var(--muted)}
-.pal .it{display:flex;gap:10px;align-items:center;padding:7px 10px;border-radius:8px;cursor:pointer}
-.pal .it.on{background:var(--overlay)}.pal .it .hint{margin-left:auto;color:var(--muted);font-size:11.5px}
-.pal .foot{display:flex;gap:14px;padding:8px 14px;border-top:1px solid var(--hl-low);color:var(--muted);font-size:11.5px}
-.toast{position:fixed;top:56px;right:16px;width:340px;background:rgba(38,35,58,.96);border:1px solid var(--hl-med);border-radius:14px;padding:11px 14px;box-shadow:0 14px 40px rgba(0,0,0,.5);z-index:60;display:none;cursor:pointer}
-.toast.on{display:block}.toast b{color:var(--gold)}
-.peek{position:fixed;width:420px;background:var(--overlay);border:1px solid var(--hl-med);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.55);padding:10px 12px;z-index:40;display:none;pointer-events:none}
-.peek.on{display:block}.peek .pr{color:var(--subtle);font-size:12px;margin-bottom:7px}
-.peek pre{margin:0;font:11.5px/1.5 var(--mono);color:var(--subtle);white-space:pre-wrap;background:var(--base);padding:8px 10px;border-radius:8px}
-.status{display:flex;gap:14px;align-items:center;padding:0 14px;background:var(--surface);border-top:1px solid var(--hl-low);color:var(--muted);font-size:11.5px}
-.status .on{width:7px;height:7px;border-radius:50%;background:var(--foam);display:inline-block;margin-right:6px}
-.status .sp{flex:1}
-.note-flag{font-size:10.5px;color:var(--muted);border:1px dashed var(--hl-high);border-radius:4px;padding:0 5px}
-</style></head>
-<body>
-<div class="top">
-  <div class="logo"><i></i>atlas</div>
-  <button class="search" id="openpal"><span>Jump to a session, worktree or action...</span><kbd>&#8984;K</kbd></button>
-  <div class="pills" id="pills"></div>
-  <div class="sp"></div>
-  <button class="ghost" id="sim" title="Mockup only: pretend a session asks for input">demo: a session asks for input</button>
-  <div class="seg" id="modeseg"><button data-mode="focus" class="on">Focus</button><button data-mode="overview">Overview</button></div>
-  <button class="ghost" id="tinsp" title="Toggle inspector">&#9707;</button>
-</div>
-<div class="body" id="body">
-  <aside class="list">
-    <div class="lhead"><div class="seg" id="grpseg"><button data-g="attention" class="on">Attention</button><button data-g="repo">By repo</button></div>
-      <button class="btn" title="New worktree (n)">+ New</button></div>
-    <div class="scroll" id="slist"></div>
-  </aside>
-  <section class="main" id="main"></section>
-  <aside class="insp" id="insp"></aside>
-  <section class="ov" id="ov"></section>
-</div>
-<div class="status"><span><i class="on"></i>local &middot; atlas serve</span><span id="stinfo"></span><span class="sp"></span><span>&#8984;K palette</span><span>j/k move</span><span>&#9166; open</span><span>r review</span><span>w worktrees</span><span>x clean up</span></div>
-<div class="scrim" id="scrim"><div class="pal"><input id="pin" placeholder="Type to search sessions, worktrees, actions..." autocomplete="off" spellcheck="false"><div class="res" id="pres"></div><div class="foot"><span><kbd>&uarr;&darr;</kbd> move</span><span><kbd>&#9166;</kbd> run</span><span><kbd>esc</kbd> close</span><span style="margin-left:auto">&gt; actions &middot; # worktrees &middot; @ repos</span></div></div></div>
-<div class="toast" id="toast"></div>
-<div class="peek" id="peek"></div>
-<script>
+:root{--ui:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;--mono:"CaskaydiaMono Nerd Font",ui-monospace,Menlo,Consolas,monospace}
+body{background:var(--bg);color:var(--text);font:13px/1.4 var(--ui);overflow:hidden;display:grid;grid-template-rows:38px 1fr 26px 24px;transition:background .15s}
+.mono{font-family:var(--mono)}.mut{color:var(--mut)}.sub{color:var(--sub)}
+.ic{width:15px;height:15px;flex:none;display:inline-block;vertical-align:-3px}.ic *{vector-effect:non-scaling-stroke}
+.ic.sm{width:13px;height:13px;vertical-align:-2px}
+.st-input{color:var(--input)}.st-done{color:var(--done)}.st-working{color:var(--work)}.st-park{color:var(--park)}.st-untracked{color:var(--mut)}.st-background{color:var(--sub)}
+.c-ok{color:var(--ok)}.c-err{color:var(--err)}.c-input{color:var(--input)}.c-done{color:var(--done)}.c-work{color:var(--work)}.c-mut{color:var(--mut)}
+.spin{animation:spin 1s linear infinite;transform-origin:center}@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{50%{opacity:.4}}
+@media (prefers-reduced-motion:reduce){.spin,.pill.hot .ic{animation:none}}
+kbd{font-family:var(--mono);font-size:10.5px;color:var(--sub);background:var(--overlay);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;white-space:nowrap}
+.top{display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--surface);border-bottom:1px solid var(--line)}
+.logo{font-weight:700;color:var(--accent);display:flex;gap:7px;align-items:center;letter-spacing:.3px}
+.pill{display:flex;gap:6px;align-items:center;padding:2px 10px;border-radius:999px;background:var(--overlay);font-size:12px;border:1px solid transparent}
+.pill.hot{border-color:var(--input);color:var(--input)}.pill.hot .ic{animation:pulse 1.4s infinite}
+.sp{flex:1}.hints{color:var(--mut);font-size:11.5px;display:flex;gap:12px}
+.body{display:grid;grid-template-columns:392px 1fr 318px;min-height:0}
+.body.overview{grid-template-columns:1fr}.body.noinsp{grid-template-columns:392px 1fr}
+.pane{min-height:0;min-width:0;display:flex;flex-direction:column;position:relative}
+.pane::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:transparent;z-index:3}
+.pane.focus::before{background:var(--accent)}
+.list{background:var(--surface);border-right:1px solid var(--line)}
+.scroll{overflow:auto;flex:1;min-height:0;padding:4px 0 10px}
+.grp{display:grid;grid-template-columns:30px 1fr;align-items:center;padding:12px 10px 4px 0;font-size:10.5px;text-transform:uppercase;letter-spacing:.9px;color:var(--mut);font-weight:600}
+.grp.attn{color:var(--input)}.grp .n{margin-left:8px;background:var(--overlay);border-radius:9px;padding:0 7px;letter-spacing:0}
+.grp .ch{display:flex;align-items:center;gap:6px}.grp.cur{background:var(--overlay)}
+.row{display:grid;grid-template-columns:30px 22px 1fr auto;align-items:start;padding:5px 12px 5px 0;position:relative;cursor:default}
+.row.cur{background:var(--overlay)}.focus .row.cur::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent)}
+.gut{font:11px var(--mono);color:var(--mut);text-align:right;padding-right:9px;padding-top:2px}.row.cur .gut{color:var(--accent);font-weight:700}
+.row .si{padding-top:1px}
+.name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.park .name{color:var(--sub);font-weight:500}
+.t1{display:flex;gap:7px;align-items:baseline;min-width:0}.t2{display:flex;gap:7px;align-items:center;flex-wrap:wrap;color:var(--mut);font-size:11.5px;margin-top:2px}
+.time{font:11px var(--mono);color:var(--mut);padding-top:2px}.s-input .time{color:var(--input)}
+.row.s-input{background:color-mix(in srgb,var(--input) 9%,transparent)}.row.s-input.cur{background:color-mix(in srgb,var(--input) 16%,var(--overlay))}
+.tag{font-size:10.5px;padding:0 6px;border-radius:4px;background:var(--overlay);color:var(--sub);border:1px solid var(--line)}
+.mk{font:700 10.5px var(--mono);background:var(--accent);color:var(--bg);border-radius:4px;padding:0 5px}
+.chip{display:inline-flex;gap:4px;align-items:center;padding:0 7px;border-radius:999px;background:var(--overlay);color:var(--sub);font-size:11px;line-height:18px;border:1px solid var(--line)}
+.chip.ch{color:var(--input)}.chip.dash{border-style:dashed;background:none}
+.detail{margin-top:5px;padding:6px 9px;border-radius:7px;background:color-mix(in srgb,var(--input) 13%,transparent);color:var(--input);font-size:12px}
+.detail .k{margin-top:4px;display:flex;gap:10px;color:var(--sub);font-size:11.5px}
+.wrow .t1 .name{font-weight:500;color:var(--sub);font-size:12.5px}
+mark{background:color-mix(in srgb,var(--accent) 35%,transparent);color:inherit;border-radius:2px}
+.idle .name{font-weight:500;color:var(--sub)}
+.main{background:var(--bg)}
+.tabs{display:flex;gap:2px;padding:6px 8px 0;border-bottom:1px solid var(--line);background:var(--bg);align-items:flex-end;min-height:34px}
+.tab{display:flex;align-items:center;gap:7px;padding:5px 12px;border-radius:8px 8px 0 0;color:var(--sub);border:1px solid transparent;border-bottom:0;max-width:220px}
+.tab .nn{font:10.5px var(--mono);color:var(--mut)}.tab.on{background:var(--surface);color:var(--text);border-color:var(--line)}.tab.prev{font-style:italic}
+.tab span.l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shead{display:flex;align-items:center;gap:12px;padding:9px 16px;background:var(--surface);border-bottom:1px solid var(--line);white-space:nowrap}
+.shead h2{margin:0;font-size:15px}.meta{display:flex;gap:9px;align-items:center;color:var(--sub);font-size:12px}
+.terms{flex:1;display:grid;gap:1px;background:var(--line);min-height:0}
+.term{background:var(--bg);display:flex;flex-direction:column;min-height:0;min-width:0;position:relative}
+.term.focus::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--accent);z-index:2}
+.term.ins::before{background:var(--ok)}
+.th{padding:5px 12px;font-size:11.5px;color:var(--mut);border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center}
+.tbody{flex:1;overflow:auto;padding:12px 16px;font:12.5px/1.55 var(--mono);white-space:pre-wrap}
+.tbody .u{color:var(--sub)}.tbody .ok{color:var(--ok)}.tbody .mu{color:var(--mut)}.tbody .hl{color:var(--done)}
+.tbody .box{border:1px solid var(--input);border-radius:6px;padding:8px 12px;margin-top:8px;display:block;color:var(--input)}
+.caret{display:inline-block;width:7px;height:14px;background:var(--text);vertical-align:-2px;animation:pulse 1s steps(1) infinite}
+.term.ins .caret{background:var(--ok)}
+.empty{flex:1;display:grid;place-items:center;text-align:center;color:var(--mut)}.empty .big{font-size:16px;color:var(--sub);margin-bottom:6px}
+.insp{background:var(--surface);border-left:1px solid var(--line)}
+.isec{padding:14px 14px 5px;font-size:10.5px;letter-spacing:.9px;text-transform:uppercase;color:var(--mut);font-weight:600;display:flex;align-items:center;gap:7px}
+.wcard{margin:4px 10px;padding:9px 11px;border-radius:9px;background:var(--bg);border:1px solid var(--line)}
+.wcard.cur{border-color:var(--mut)}.focus .wcard.cur{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.wcard .r1,.wcard .r2{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.wcard .r2{margin-top:5px;color:var(--mut);font-size:11.5px}
+.wcard .hint{margin-top:7px;color:var(--mut);font-size:11px;display:flex;gap:10px}
+.kv{display:grid;grid-template-columns:62px 1fr;gap:4px 8px;padding:6px 14px;font-size:12px}.kv dt{color:var(--mut)}.kv dd{margin:0;color:var(--sub)}
+.note{margin:4px 10px;padding:7px 10px;border-left:3px solid var(--input);border-radius:5px;background:var(--overlay);font-size:12px}.note .w{color:var(--mut);font:11px var(--mono)}
+.fold-line{margin:2px 14px;color:var(--mut);font-size:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rv{flex:1;display:grid;grid-template-columns:230px 1fr;min-height:0}
+.rfiles{border-right:1px solid var(--line);background:var(--surface);padding:6px;font:12px var(--mono)}
+.rfile{padding:4px 8px;border-radius:6px;display:flex;gap:7px;align-items:center}.rfile.on{background:var(--overlay)}
+.rdiff{overflow:auto;font:12px/1.6 var(--mono)}
+.dl{display:grid;grid-template-columns:40px 18px 1fr;white-space:pre;padding-right:14px}.dl .no{color:var(--mut);text-align:right;padding-right:8px}
+.dl.add{background:color-mix(in srgb,var(--ok) 13%,transparent)}.dl.del{background:color-mix(in srgb,var(--err) 13%,transparent)}.dl.h{color:var(--done);background:var(--surface)}
+.dl.cur{outline:1px solid var(--accent);outline-offset:-1px}
+.dnote{margin:2px 14px 4px 58px;padding:4px 10px;border-left:3px solid var(--input);background:var(--overlay);border-radius:4px;font:12px var(--ui)}
+.ovp{display:none;flex-direction:column;min-width:0;min-height:0}.overview .ovp{display:flex}.overview .list,.overview .main,.overview .insp{display:none}
+.ovbar{display:flex;gap:10px;align-items:center;padding:10px 18px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}.tw{overflow:auto;flex:1;padding:0 18px 18px}
+th{position:sticky;top:0;background:var(--bg);text-align:left;color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.7px;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th.sorted{color:var(--accent)}td{padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+tr.cur td{background:var(--overlay)}tr.cur td:first-child{box-shadow:inset 3px 0 var(--accent)}
+td.g{font:11px var(--mono);color:var(--mut);text-align:right;width:34px}tr.cur td.g{color:var(--accent);font-weight:700}
+.statusl{display:flex;align-items:stretch;background:var(--surface);border-top:1px solid var(--line);font-size:12px;overflow:hidden}
+.mode{display:flex;align-items:center;padding:0 14px;font:700 11.5px var(--mono);letter-spacing:.8px;background:var(--accent);color:var(--bg)}
+.mode.INSERT{background:var(--ok)}.mode.COMMAND,.mode.SEARCH{background:var(--input)}.mode.FIND,.mode.PICK,.mode.HELP,.mode.CLEAN{background:var(--done)}
+.sg{display:flex;align-items:center;gap:6px;padding:0 12px;border-right:1px solid var(--line);color:var(--sub);white-space:nowrap}
+.sg b{color:var(--text);font-weight:600}
+.cmdl{display:flex;align-items:center;padding:0 12px;font:12.5px var(--mono);background:var(--bg);border-top:1px solid var(--line)}
+.cmdl .pfx{color:var(--input);margin-right:2px}.cmdl .msg.err{color:var(--err)}.cmdl .msg.ok{color:var(--ok)}.cmdl .msg{color:var(--sub)}
+.showcmd{margin-left:auto;display:flex;gap:6px}.showcmd kbd{font-size:12px;color:var(--text);background:var(--overlay)}
+.comp{position:fixed;left:8px;bottom:52px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:4px;min-width:300px;max-height:260px;overflow:auto;z-index:30;font:12px var(--mono)}
+.comp div{padding:3px 10px;border-radius:5px;display:flex;gap:16px}.comp div.on{background:var(--overlay);color:var(--accent)}.comp .d{color:var(--mut);margin-left:auto}
+.wk{position:fixed;left:10px;right:10px;bottom:54px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px 12px;z-index:40;box-shadow:0 14px 40px rgba(0,0,0,.35)}
+.wk h4{margin:0 0 8px;font-size:11px;letter-spacing:.9px;text-transform:uppercase;color:var(--mut);font-weight:600}
+.wk .g{display:grid;grid-template-columns:repeat(4,1fr);gap:3px 28px}
+.wk .e{display:flex;gap:10px;align-items:center;white-space:nowrap;overflow:hidden}.wk .e kbd{min-width:26px;text-align:center;color:var(--accent)}
+.wk .e .grpn{color:var(--done)}
+.scrim{position:fixed;inset:0;background:color-mix(in srgb,var(--bg) 60%,transparent);display:grid;place-items:start center;padding-top:11vh;z-index:50}
+.pal{width:640px;max-width:92vw;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 30px 80px rgba(0,0,0,.45);overflow:hidden}
+.pal .q{display:flex;gap:10px;align-items:center;padding:13px 18px;border-bottom:1px solid var(--line);font:14px var(--ui)}
+.pal .res{max-height:400px;overflow:auto;padding:6px}.pal .ph{padding:8px 10px 3px;font-size:10.5px;letter-spacing:.9px;text-transform:uppercase;color:var(--mut)}
+.pal .it{display:flex;gap:10px;align-items:center;padding:6px 10px;border-radius:8px}.pal .it.on{background:var(--overlay)}.pal .it .hint{margin-left:auto;color:var(--mut);font-size:11.5px}
+.pal .foot{display:flex;gap:14px;padding:8px 14px;border-top:1px solid var(--line);color:var(--mut);font-size:11.5px}
+.sw{display:flex;gap:3px;margin-left:12px}.sw i{width:12px;height:12px;border-radius:3px;display:inline-block;border:1px solid var(--line)}
+.helpg{display:grid;grid-template-columns:1fr 1fr;gap:4px 26px;padding:12px 18px;max-height:62vh;overflow:auto}.helpg h5{margin:10px 0 4px;color:var(--accent);font-size:11px;letter-spacing:.9px;text-transform:uppercase}
+.helpg .e{display:flex;gap:10px;align-items:center;padding:1px 0}.helpg .e kbd{min-width:74px;text-align:left}
+.toast{position:fixed;top:46px;right:14px;width:350px;background:var(--overlay);border:1px solid var(--line);border-radius:14px;padding:11px 14px;box-shadow:0 14px 40px rgba(0,0,0,.4);z-index:60}
+.toast b{color:var(--input)}.hide{display:none}
+</style></head><body><div class="top"><div class="logo"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18M3 12h18"/></svg>atlas</div><div id="pills" style="display:flex;gap:6px"></div><div class="sp"></div><div class="hints"><span><kbd>␣</kbd> menu</span><span><kbd>:</kbd> command</span><span><kbd>/</kbd> search</span><span><kbd>]q</kbd> next needs you</span><span><kbd>?</kbd> keys</span></div></div><div class="body" id="body"><aside class="pane list" id="list"><div class="scroll" id="slist"></div></aside><section class="pane main" id="main"></section><aside class="pane insp" id="insp"></aside><section class="ovp pane" id="ov"></section></div><div class="statusl" id="statusl"></div><div class="cmdl" id="cmdl"></div><div class="comp hide" id="comp"></div><div class="wk hide" id="wk"></div><div class="scrim hide" id="scrim"></div><div class="toast hide" id="toast"></div><script>
+const THEMES = {"rosepine":{"label":"Rosé Pine","note":"current; your tmux theme","v":{"bg":"#191724","surface":"#1f1d2e","overlay":"#26233a","line":"#403d52","text":"#e0def4","sub":"#908caa","mut":"#6e6a86","input":"#f6c177","done":"#c4a7e7","work":"#9ccfd8","park":"#6e6a86","err":"#eb6f92","ok":"#9ccfd8","accent":"#c4a7e7"}},"graphite":{"label":"Graphite","note":"neutral dark; amber is the only warm colour","v":{"bg":"#121417","surface":"#181b20","overlay":"#20242b","line":"#343b46","text":"#dde3ec","sub":"#a3adbb","mut":"#8691a1","input":"#ffb347","done":"#7aa7ff","work":"#4fd1b0","park":"#8691a1","err":"#ff6b7a","ok":"#5fd38d","accent":"#8ab4ff"}},"signal":{"label":"Signal","note":"high contrast, colour-blind safe (Okabe-Ito based)","v":{"bg":"#0b0c0f","surface":"#111318","overlay":"#1a1d24","line":"#3a3f4b","text":"#f2f4f8","sub":"#b9c1cf","mut":"#98a2b3","input":"#ffb000","done":"#56b4e9","work":"#2fd6a1","park":"#98a2b3","err":"#ff6a4d","ok":"#2fd6a1","accent":"#56b4e9"}},"paper":{"label":"Paper","note":"light, for daylight","v":{"bg":"#f7f5f0","surface":"#efece5","overlay":"#e4e0d6","line":"#c9c3b4","text":"#24232b","sub":"#53505c","mut":"#5f5c68","input":"#8f4b00","done":"#2a5cb5","work":"#00695f","park":"#5f5c68","err":"#b0103c","ok":"#17723a","accent":"#5b3fc4"}}};
 const SNAP = {"generated":1796924733,"default_harness":"claude","installed":["claude","pi"],"sections":[],"repos":[{"name":"hub","root":"/home/dev/projects/hub","folded":false,"sessions":[{"id":"52404f83-3ca1-40c8-872a-b35a4bfc5022","harness":"claude","state":"done","title":"atlas-experience-d0fd63","since":1796916269,"cwd":"/home/dev/projects/hub.atlas-experience","pane":"%4","background":false,"repo":"hub","worktrees":[]},{"id":"60517bbb-de1d-4b27-a03c-2bff2e7d3760","harness":"claude","state":"done","title":"model-updates-585861","since":1796762716,"cwd":"/home/dev/projects/hub.model-updates","pane":"%11","background":false,"repo":"hub","worktrees":[{"path":"/home/dev/projects/infra-config","name":"infra-config","branch":"main","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null}]},{"id":"f2ccf759-ead5-4905-9bf7-c25e8430e13f","harness":"claude","state":"done","title":"llm-proxy-a9f63f","since":1796330651,"cwd":"/home/dev/projects/hub.llm-proxy","pane":"%8","background":false,"repo":"hub","worktrees":[{"path":"/home/dev/projects/infra-config","name":"infra-config","branch":"main","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null}]},{"id":"ffc2b3c6-8cc7-496d-a5e5-b9551115e9de","harness":"claude","state":"done","title":"chat-ui-terminal-313bae","since":1796327348,"cwd":"/home/dev/projects/hub.chat-ui-terminal","pane":"%6","background":false,"repo":"hub","worktrees":[]},{"id":"e3339a81-394a-4491-a152-d4a50cd0dab6","harness":"claude","state":"done","title":"ledger-improve-cf6c74","since":1796327240,"cwd":"/home/dev/projects/hub.ledger-improve","pane":"%3","background":false,"repo":"hub","worktrees":[{"path":"/home/dev/projects/hub.ledger-improve","name":"hub.ledger-improve","branch":"ledger-improve","how":"own","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null},{"path":"/home/dev/projects/ledger-other-banks","name":"ledger-other-banks","branch":"other-banks","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null},{"path":"/home/dev/projects/ledger.wasm-spike","name":"ledger.wasm-spike","branch":"wasm-spike","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null},{"path":"/home/dev/.dotfiles","name":".dotfiles","branch":"main","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null},{"path":"/home/dev/projects/ledger.improve","name":"ledger.improve","branch":"improve","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null}]},{"id":"e81d59f0-62fb-4054-922c-a30d7f873c26","harness":"claude","state":"done","title":"ledger-other-integrations-d24eee","since":1796327236,"cwd":"/home/dev/projects/hub.ledger-other-integrations","pane":"%2","background":false,"repo":"hub","worktrees":[{"path":"/home/dev/projects/ledger.wasm-spike","name":"ledger.wasm-spike","branch":"wasm-spike","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null},{"path":"/home/dev/projects/infra-config","name":"infra-config","branch":"main","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null},{"path":"/home/dev/projects/infra-config.static-host","name":"infra-config.static-host","branch":"static-host","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null}]},{"id":"7df140f0-0e9e-4415-90fc-1c9d089dda29","harness":"claude","state":"done","title":"daily-digest-507b49","since":1796327235,"cwd":"/home/dev/projects/hub.daily-digest","pane":"%1","background":false,"repo":"hub","worktrees":[{"path":"/home/dev/projects/infra-config","name":"infra-config","branch":"main","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null}]},{"id":"01daa236-68c8-4a88-8b1a-2ab7efd285dc","harness":"claude","state":"working","title":"atlas-rust-app-6aaa89","since":1796924732,"cwd":"/home/dev/projects/hub.atlas-rust-app","pane":"%15","background":false,"repo":"hub","worktrees":[{"path":"/home/dev/projects/nvim-atlas.v2","name":"nvim-atlas.v2","branch":"v2","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null},{"path":"/home/dev/.dotfiles","name":".dotfiles","branch":"main","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null},{"path":"/home/dev/projects/atlas-rs","name":"atlas-rs","branch":"main","how":"edited","changes":true,"pr":null,"notes":0,"last_chat":null,"last_harness":null}]}],"untracked":[],"idle":[{"path":"/home/dev/projects/hub.dotfiles-update","name":"hub.dotfiles-update","branch":"dotfiles-update","how":"own","changes":false,"pr":null,"notes":0,"last_chat":1796325768,"last_harness":"claude"},{"path":"/home/dev/projects/hub.self-hosted-git","name":"hub.self-hosted-git","branch":"self-hosted-git","how":"own","changes":false,"pr":null,"notes":0,"last_chat":1796325768,"last_harness":"claude"},{"path":"/home/dev/projects/hub/.claude/worktrees/tmux-statusbar-session-modal-596fe9","name":"tmux-statusbar-session-modal-596fe9","branch":null,"how":"own","changes":false,"pr":null,"notes":0,"last_chat":1795292324,"last_harness":"claude"},{"path":"/home/dev/projects/hub.atlas-neovim-bug","name":"hub.atlas-neovim-bug","branch":"atlas-neovim-bug","how":"own","changes":false,"pr":null,"notes":0,"last_chat":1794934833,"last_harness":"claude"},{"path":"/home/dev/projects/hub.ledger-money","name":"hub.ledger-money","branch":"ledger-money","how":"own","changes":true,"pr":null,"notes":0,"last_chat":1794933565,"last_harness":"claude"}]}],"all_sessions":null,"all_sessions_folded":true,"messages":[]};
-const NOW = SNAP.generated;
+const NOW0 = SNAP.generated, T0 = Date.now();
+const nowS = () => NOW0 + Math.floor((Date.now() - T0) / 1000);
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const dur = (s) => { s = Math.max(0, s); return s < 60 ? s + "s" : s < 3600 ? Math.floor(s/60) + "m" : s < 86400 ? Math.floor(s/3600) + "h" : Math.floor(s/86400) + "d"; };
 const hash = (str) => { let h = 7; for (const c of str) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
-const clean = (t) => t.replace(/-[0-9a-f]{6}$/, "");
-
-// ---- model derived from the snapshot (no invented sessions; only a few illustrative extras are flagged) ----
-const repo = SNAP.repos[0];
-const sessions = repo.sessions.map((s) => {
-  const base = s.cwd.split("/").pop();
-  const own = s.worktrees.find((w) => w.how === "own");
-  return Object.assign({}, s, {
-    name: clean(s.title), repoName: repo.name,
-    branch: own ? own.branch : base.replace(/^hub\./, ""),
-    touched: s.worktrees.filter((w) => w.how !== "own"),
-    ownChanges: own ? own.changes : false, detail: "", prompt: null
-  });
-});
-const idle = repo.idle;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const STALE = 86400;
-let st = { sel: sessions.find((s) => s.state === "working").id, open: [], mode: "focus", group: "attention", expanded: {}, itab: "worktrees", showTouched: {}, split: false, inspector: true, sort: ["since", 1], filter: "all", staleOpen: true };
-st.open = [st.sel, sessions[0].id];
+
+const IC = {
+ bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+ loader: '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
+ msg: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+ moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+ dashed: '<circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/>',
+ layers: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+ branch: '<line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',
+ folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+ pr_open: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M6 9v12"/>',
+ pr_draft: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 9v12"/><path d="M18 6h.01"/><path d="M18 10v5" stroke-dasharray="2 2"/>',
+ pr_merged: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>',
+ pr_closed: '<circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M6 9v12"/><path d="m15 9 6-6"/><path d="m21 9-6-6"/>',
+ ci_pass: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+ ci_fail: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+ ci_wait: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+ note: '<path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v5h6"/>',
+ diff: '<path d="M12 3v14"/><path d="M5 10h14"/><path d="M5 21h14"/>',
+ search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+ term: '<path d="m4 17 6-6-6-6"/><path d="M12 19h8"/>',
+ right: '<path d="m9 18 6-6-6-6"/>', down: '<path d="m6 9 6 6 6-6"/>',
+ x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+ trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+ check: '<path d="M20 6 9 17l-5-5"/>',
+ palette: '<circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.5-.7 1.5-1.5 0-.4-.2-.8-.4-1-.3-.3-.4-.6-.4-1 0-.8.7-1.5 1.5-1.5H16c3.3 0 6-2.7 6-6 0-4.9-4.5-9-10-9Z"/>',
+ layout: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/>',
+ book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>',
+ globe: '<circle cx="12" cy="12" r="9"/><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18M3 12h18"/>'
+};
+const ic = (n, c) => '<svg class="ic ' + (c || "") + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[n] + "</svg>";
+const KIND_IC = { input: ["bell", "st-input"], working: ["loader", "st-working spin"], done: ["msg", "st-done"], park: ["moon", "st-park"], untracked: ["dashed", "st-untracked"], background: ["layers", "st-background"] };
+const kindOf = (s) => s.state === "done" && nowS() - s.since > STALE ? "park" : s.background ? "background" : s.state;
+const sIcon = (s) => ic(KIND_IC[kindOf(s)][0], KIND_IC[kindOf(s)][1]);
+const KIND_WORD = { input: "needs you", working: "working", done: "your turn", park: "parked", untracked: "untracked", background: "background" };
+const PRI = { in_review: ["pr_open", "c-ok", "open"], approved: ["pr_open", "c-ok", "approved"], changes_requested: ["pr_open", "c-err", "changes requested"], draft: ["pr_draft", "c-mut", "draft"], merged: ["pr_merged", "c-done", "merged"], closed: ["pr_closed", "c-err", "closed"] };
+const CII = { passing: ["ci_pass", "c-ok"], failing: ["ci_fail", "c-err"], pending: ["ci_wait", "c-input"] };
+// the snapshot has no PRs or notes today; these are illustrative so the icons can be seen
+const DEMO_PR = { "ledger-other-banks": { number: 41, kind: "in_review", ci: "passing" }, "ledger.wasm-spike": { number: 12, kind: "draft", ci: "pending" }, "infra-config.static-host": { number: 9, kind: "merged", ci: "passing" }, "ledger.improve": { number: 3, kind: "closed", ci: "failing" }, "hub.ledger-improve": { number: 57, kind: "approved", ci: "failing" } };
+const DEMO_NOTES = { "ledger.wasm-spike": 2 };
+const prOf = (w) => w.pr || DEMO_PR[w.name] || null;
+const notesOf = (w) => w.notes || DEMO_NOTES[w.name] || 0;
+const prChip = (w) => { const p = prOf(w); if (!p) return ""; const k = PRI[p.kind]; const c = CII[p.ci]; return '<span class="chip dash" title="illustrative PR: ' + k[2] + ', CI ' + p.ci + '">' + ic(k[0], "sm " + k[1]) + "#" + p.number + (c ? ic(c[0], "sm " + c[1]) : "") + "</span>"; };
+
+const repo = SNAP.repos[0];
+const clean = (t) => t.replace(/-[0-9a-f]{6}$/, "");
+const sessions = repo.sessions.map((s) => {
+  const base = s.cwd.split("/").pop(); const own = s.worktrees.find((w) => w.how === "own");
+  return Object.assign({}, s, { name: clean(s.title), repoName: repo.name, branch: own ? own.branch : base.replace(/^hub\./, ""),
+    touched: s.worktrees.filter((w) => w.how !== "own"), ownW: own || { path: s.cwd, name: base, branch: base.replace(/^hub\./, ""), how: "own", changes: false, pr: null, notes: 0 },
+    detail: "", log: [], draft: "", scroll: null, notes: [] });
+});
+sessions.find((s) => s.name === "ledger-other-integrations").notes = [{ wt: "ledger.wasm-spike", file: "src/main.rs", line: 3, text: "Handle the empty list here." }, { wt: "ledger.wasm-spike", file: "README.md", line: 2, text: "Mention the wasm-tools workload." }];
+let idle = repo.idle.slice();
 const byId = (id) => sessions.find((s) => s.id === id);
-const stateWord = (s) => s.state === "input" ? "needs you" : s.state === "done" ? "your turn" : s.state;
-const diffstat = (w) => { const h = hash(w.path); return w.changes ? { f: 1 + h % 9, a: 8 + h % 140, d: h % 60 } : null; };
 
-// ---- list ----
-function srow(s) {
-  const sel = s.id === st.sel, stale = s.state === "done" && NOW - s.since > STALE;
-  const ex = st.expanded[s.id];
-  let h = '<div class="srow s-' + s.state + (sel ? " sel" : "") + (stale ? " stale" : "") + (s.state === "input" ? " input" : "") + '" data-sid="' + s.id + '">';
-  h += '<span class="dot"></span><div class="t1"><span class="name">' + esc(s.name) + "</span>" + (s.harness !== SNAP.default_harness ? '<span class="tag">' + s.harness + "</span>" : "") + '</div><span class="time">' + dur(NOW - s.since) + "</span>";
-  h += '<div class="t2"><span class="mono">&#9095; ' + esc(s.branch) + "</span>";
-  if (s.ownChanges) h += '<span class="chip ch" title="uncommitted changes in its own worktree">&plusmn;</span>';
-  if (s.touched.length) h += '<span class="chip" data-wt="' + s.id + '" title="Touched worktrees are hidden until you ask">' + (ex ? "&#9662;" : "&#9656;") + " " + s.touched.length + " touched</span>";
-  h += "</div>";
-  if (s.state === "input") h += '<div class="detail">' + esc(s.detail) + '<div class="acts"><button class="qa go" data-ans="' + s.id + '">Allow once</button><button class="qa" data-ans="' + s.id + '">Deny</button><button class="qa" data-sid2="' + s.id + '">Open</button></div></div>';
-  if (ex) h += '<div class="wts">' + s.touched.map((w) => '<div class="wtl" data-wpath="' + esc(w.path) + '"><span class="chip ch" style="padding:0 5px">&plusmn;</span>' + esc(w.name) + '<span class="bn mono">' + esc(w.branch || "") + '</span><span class="how">' + w.how + "</span></div>").join("") + "</div>";
-  return h + "</div>";
-}
-function renderList() {
-  const el = $("#slist"); let h = "";
+const st = { zone: "list", mode: "NORMAL", cur: null, sel: null, tabs: [], split: null, split2: null, expanded: {}, gfold: {}, group: "attention", marks: {}, prev: null,
+  secNames: [], secOf: {}, undo: [], msg: null, last: null, theme: "rosepine", ov: null, cmd: null, search: { q: "", origin: null }, icur: 0, review: null,
+  osort: ["state", 1], ofilter: "all", ocur: 0, lsort: "default", inspOn: true, view: "focus", insEsc: false, hist: [] };
+const P = { keys: [], count: "", timer: null, wk: false };
+
+function groups() {
+  const out = []; const inSec = new Set();
+  st.secNames.forEach((n) => { const items = sessions.filter((s) => st.secOf[s.id] === n); items.forEach((s) => inSec.add(s.id)); out.push({ key: "sec:" + n, label: n, kind: "sec", items: sortL(items) }); });
+  const rest = sessions.filter((s) => !inSec.has(s.id));
   if (st.group === "attention") {
-    const need = sessions.filter((s) => s.state === "input").sort((a, b) => a.since - b.since);
-    const work = sessions.filter((s) => s.state === "working");
-    const turn = sessions.filter((s) => s.state === "done" && NOW - s.since <= STALE).sort((a, b) => b.since - a.since);
-    const stale = sessions.filter((s) => s.state === "done" && NOW - s.since > STALE).sort((a, b) => b.since - a.since);
-    if (need.length) h += '<div class="grp attn">Needs you<span class="n">' + need.length + "</span></div>" + need.map(srow).join("");
-    if (work.length) h += '<div class="grp">Working<span class="n">' + work.length + "</span></div>" + work.map(srow).join("");
-    if (turn.length) h += '<div class="grp">Your turn<span class="n">' + turn.length + "</span></div>" + turn.map(srow).join("");
-    if (stale.length) { h += '<div class="grp">Parked &gt; 1 day<span class="n">' + stale.length + '</span><span class="tog" id="tstale">' + (st.staleOpen ? "hide" : "show") + "</span></div>"; if (st.staleOpen) h += stale.map(srow).join(""); }
+    const mk = (key, label, items, attn) => { if (items.length) out.push({ key, label, kind: key, attn, items: sortL(items) }); };
+    mk("need", "Needs you", rest.filter((s) => s.state === "input"), true);
+    mk("work", "Working", rest.filter((s) => s.state === "working"));
+    mk("turn", "Your turn", rest.filter((s) => s.state === "done" && nowS() - s.since <= STALE));
+    mk("park", "Parked > 1 day", rest.filter((s) => s.state === "done" && nowS() - s.since > STALE));
   } else {
-    h += '<div class="grp">' + esc(repo.name) + '<span class="n">' + sessions.length + "</span></div>" + sessions.slice().sort((a, b) => b.since - a.since).map(srow).join("");
-    h += '<div class="grp">Idle worktrees<span class="n">' + idle.length + "</span></div>" + idle.map((w) => '<div class="idle-row s-idle" data-wpath="' + esc(w.path) + '"><span class="dot" style="margin:0"></span><span>' + esc(w.name) + '</span><span class="muted mono" style="font-size:11px">' + dur(NOW - w.last_chat) + '</span><button class="qa go" data-cont="' + esc(w.path) + '">Continue</button></div>').join("");
+    out.push({ key: "repo", label: repo.name, kind: "repo", items: sortL(rest) });
+    out.push({ key: "idle", label: "Idle worktrees", kind: "idle", items: [], idle: idle });
   }
-  el.innerHTML = h;
-  const c = { input: 0, done: 0, working: 0 }; sessions.forEach((s) => c[s.state]++);
-  $("#pills").innerHTML = '<span class="pill' + (c.input ? " hot" : "") + '"><b class="c-input">&#9679; ' + c.input + '</b> needs you</span><span class="pill"><b class="c-done">&#9670; ' + c.done + '</b> your turn</span><span class="pill"><b class="c-work">&#9685; ' + c.working + "</b> working</span>";
-  $("#stinfo").textContent = sessions.length + " sessions · " + idle.length + " idle worktrees · updated just now";
-}
-
-// ---- fake terminal content (illustration, not data) ----
-function termText(s) {
-  const t = '<span class="u">&gt; ' + esc(s.prompt || "continue with the plan") + "</span>\n\n";
-  if (s.state === "input") return t + '<span class="mu">● Bash(terraform plan -out=tfplan)</span>\n<span class="mu">  ⎿  Plan: 3 to add, 1 to change, 0 to destroy.</span>\n\n<span class="box">' + esc(s.detail) + '\n\n  1. Yes\n  2. Yes, and don\'t ask again for terraform commands\n  3. No, and tell Claude what to do differently</span>';
-  if (s.state === "working") return t + '<span class="mu">● Read(src/rows.ts)</span>\n<span class="mu">● Read(src/Sidebar.tsx)</span>\n<span class="ok">●</span> Reviewing the GUI against the server model. I\'ll write the redesign notes\nand a clickable mockup, without touching app code.\n\n<span class="mu">● Write(gui/docs/REVIEW.md)</span>\n<span class="hl">✳</span> <span class="subtle">Composing… (42s · esc to interrupt)</span>';
-  return t + '<span class="mu">● Edit(' + esc(s.branch) + '/src/main.rs)</span>\n<span class="mu">  ⎿  Updated with 12 additions and 3 removals</span>\n<span class="mu">● Bash(just test)</span>\n<span class="mu">  ⎿  42 passed; 0 failed</span>\n\n<span class="ok">●</span> Done. Everything is committed on <span class="hl">' + esc(s.branch) + "</span>, tests pass.\n  Want me to open a PR, or keep going with the follow-ups?\n";
-}
-function peekText(s) { return termText(s).replace(/<[^>]+>/g, "").replace(/&gt;/g, ">").replace(/&amp;/g, "&").split("\n").filter((x) => x.trim()).slice(-6).join("\n"); }
-
-// ---- main ----
-function termBox(s, i) {
-  return '<div class="term"><div class="th"><span class="dot s-' + s.state + '" style="display:none"></span><b style="color:var(--text)">' + esc(s.name) + '</b><span>' + s.harness + " · " + esc(s.branch) + '</span><span style="margin-left:auto">%' + (4 + i) + '</span></div><div class="tbody">' + termText(s) + '<span class="cursor"></span></div></div>';
-}
-function renderMain() {
-  const s = byId(st.sel); const m = $("#main");
-  if (!s) { m.innerHTML = '<div class="empty"><div><div class="big">Pick a session</div><kbd>⌘K</kbd> to search, or click one on the left</div></div>'; return; }
-  let h = '<div class="tabs">' + st.open.map((id) => { const o = byId(id); return '<div class="tab s-' + o.state + (id === st.sel ? " on" : "") + '" data-tab="' + id + '"><span class="dot"></span><span class="l">' + esc(o.name) + '</span><span class="x" data-close="' + id + '">×</span></div>'; }).join("") + '<span class="sp"></span><button class="ghost" id="tsplit" style="padding:2px 9px">' + (st.split ? "Single" : "Split") + "</button></div>";
-  const ch = s.ownChanges ? '<span class="chip ch">&plusmn; changes</span>' : '<span class="muted">clean</span>';
-  h += '<div class="shead"><span class="dot s-' + s.state + '" style="margin:0"></span><div><h2>' + esc(s.name) + '</h2><div class="meta"><span class="mono">&#9095; ' + esc(s.branch) + "</span>" + ch + "<span>" + stateWord(s) + " for " + dur(NOW - s.since) + "</span><span>" + s.harness + "</span></div></div><span class='sp'></span>";
-  h += '<button class="btn" data-act="review">Review <kbd>r</kbd></button><button class="btn" data-act="notes">Notes <kbd>s</kbd></button><button class="btn" data-act="pr">PR <kbd>o</kbd></button><button class="btn warn" data-act="clean">Clean up <kbd>x</kbd></button></div>';
-  const other = st.split ? (st.open.filter((x) => x !== s.id).map(byId)[0] || sessions.find((x) => x.id !== s.id)) : null;
-  h += '<div class="terms" style="grid-template-columns:' + (other ? "1fr 1fr" : "1fr") + '">' + termBox(s, sessions.indexOf(s)) + (other ? termBox(other, sessions.indexOf(other)) : "") + "</div>";
-  h += '<div class="composer"><span class="c-foam">›</span><span class="in">Type to talk to the session. Keys go straight to the pane.</span><span>⌥↵ queue</span><span>esc back to list</span></div>';
-  m.innerHTML = h;
-}
-
-// ---- inspector ----
-function wcard(w, owner) {
-  const d = diffstat(w);
-  return '<div class="wcard" data-wpath="' + esc(w.path) + '"><div class="r1"><span class="name">' + esc(w.name) + "</span>" + (w.how === "own" ? '<span class="tag">own</span>' : w.how === "edited" ? '<span class="tag">edited</span>' : '<span class="tag">seen</span>') + '</div><div class="r2"><span class="mono">&#9095; ' + esc(w.branch || "detached") + "</span>" + (d ? '<span class="chip proposed" title="Proposed: needs a diffstat from the server">' + d.f + ' files <span class="add">+' + d.a + '</span> <span class="del">−' + d.d + "</span></span>" : '<span class="muted">clean</span>') + (w.pr ? '<span class="chip">#' + w.pr.number + "</span>" : '<span class="chip proposed">no PR</span>') + '</div><div class="acts"><button class="btn" data-act="review">Review</button><button class="btn" data-act="term">Shell</button><button class="btn" data-act="clean">Clean up</button></div></div>';
-}
-function renderInsp() {
-  const s = byId(st.sel); const el = $("#insp");
-  if (!s) { el.innerHTML = ""; return; }
-  const own = s.worktrees.find((w) => w.how === "own") || { path: s.cwd, name: s.cwd.split("/").pop(), branch: s.branch, how: "own", changes: false, pr: null };
-  let h = '<div class="itabs">' + ["worktrees", "notes", "history"].map((t) => '<div class="itab' + (st.itab === t ? " on" : "") + '" data-itab="' + t + '">' + t[0].toUpperCase() + t.slice(1) + (t === "worktrees" && s.touched.length ? '<span class="n">' + s.touched.length + "</span>" : "") + "</div>").join("") + "</div>";
-  if (st.itab === "worktrees") {
-    h += '<div class="isec">Its own worktree</div>' + wcard(own);
-    h += '<div class="isec">Touched worktrees<span class="tog" id="ttouch">' + (st.showTouched[s.id] ? "hide" : "show " + s.touched.length) + "</span></div>";
-    if (!s.touched.length) h += '<div class="muted" style="padding:2px 14px">Stayed in its own worktree.</div>';
-    else if (!st.showTouched[s.id]) h += '<div class="muted" style="padding:2px 14px;font-size:12px">' + s.touched.map((w) => esc(w.name)).slice(0, 3).join(", ") + (s.touched.length > 3 ? " +" + (s.touched.length - 3) : "") + " &middot; hidden until you ask</div>";
-    else h += s.touched.map((w) => wcard(w)).join("");
-    h += '<div class="isec">Session</div><dl class="kv"><dt>harness</dt><dd>' + s.harness + '</dd><dt>pane</dt><dd class="mono">' + s.pane + '</dd><dt>cwd</dt><dd class="mono" style="word-break:break-all">' + esc(s.cwd.replace("/home/dev", "~")) + "</dd><dt>state</dt><dd>" + stateWord(s) + " since " + dur(NOW - s.since) + " ago</dd></dl>";
-  } else if (st.itab === "notes") {
-    h += '<div class="isec">Pending notes<span class="tog">Send all &#8984;&#9166;</span></div>';
-    h += '<div class="note"><div class="w">src/main.rs:84-91</div>Extract this into its own function, the retry loop is duplicated below.</div><div class="note"><div class="w">README.md:12</div>Mention the new flag.</div><div class="muted" style="padding:6px 14px;font-size:11.5px">Illustrative: the snapshot has 0 notes today.</div>';
-  } else {
-    h += '<div class="isec">Earlier conversations in this worktree</div>';
-    [["Fix the flaky retry test", "3d"], ["Add --json to status", "6d"], ["(untitled) 9f3a1c", "9d"]].forEach((x) => { h += '<div class="hist"><span class="muted">○</span><span style="flex:1">' + x[0] + '</span><span class="muted">' + x[1] + "</span></div>"; });
-    h += '<div class="muted" style="padding:6px 14px;font-size:11.5px">Illustrative: from "All sessions" history.</div>';
-  }
-  el.innerHTML = h;
-}
-
-// ---- overview table ----
-function renderOv() {
-  const rows = sessions.map((s) => ({ k: "s", id: s.id, state: s.state, name: s.name, repo: s.repoName, branch: s.branch, harness: s.harness, touched: s.touched.length, ch: s.ownChanges || s.touched.some((w) => w.changes) ? 1 : 0, pr: "", ci: "", notes: 0, since: NOW - s.since }))
-    .concat(idle.map((w) => ({ k: "i", id: w.path, state: "idle", name: w.name, repo: repo.name, branch: w.branch || "", harness: w.last_harness, touched: 0, ch: w.changes ? 1 : 0, pr: "", ci: "", notes: 0, since: NOW - w.last_chat })));
-  const order = { input: 0, done: 1, working: 2, idle: 3 };
-  let r = rows.filter((x) => st.filter === "all" || (st.filter === "changes" ? x.ch : x.state === st.filter));
-  const [key, dir] = st.sort;
-  r.sort((a, b) => { let x = key === "state" ? order[a.state] : a[key === "since" ? "since" : key], y = key === "state" ? order[b.state] : b[key === "since" ? "since" : key]; if (key === "since") { x = a.since; y = b.since; dir; return (x - y) * dir * -1; } return (x > y ? 1 : x < y ? -1 : 0) * dir; });
-  const cols = [["state", "State"], ["name", "Session / worktree"], ["repo", "Repo"], ["branch", "Branch"], ["harness", "Harness"], ["touched", "Touched"], ["ch", "Changes"], ["pr", "PR"], ["ci", "CI"], ["notes", "Notes"], ["since", "In state"]];
-  let h = '<div class="ovbar"><b style="font-size:15px">Overview</b><span class="muted">every session and idle worktree, sortable. Click a header.</span><span class="sp"></span>' + [["all", "All"], ["input", "Needs you"], ["done", "Your turn"], ["working", "Working"], ["idle", "Idle"], ["changes", "Has changes"]].map((f) => '<button class="fchip' + (st.filter === f[0] ? " on" : "") + '" data-f="' + f[0] + '">' + f[1] + "</button>").join("") + "</div>";
-  h += '<div class="tw"><table><thead><tr>' + cols.map((c) => '<th data-sort="' + c[0] + '" class="' + (st.sort[0] === c[0] ? "sorted" : "") + '">' + c[1] + (st.sort[0] === c[0] ? (st.sort[1] > 0 ? " ▴" : " ▾") : "") + "</th>").join("") + "</tr></thead><tbody>";
-  h += r.map((x) => '<tr class="r" data-ov="' + esc(x.id) + '" data-k="' + x.k + '"><td class="state s-' + x.state + '"><span class="dot"></span>' + (x.state === "input" ? "needs you" : x.state === "done" ? "your turn" : x.state) + '</td><td><b>' + esc(x.name) + '</b></td><td class="muted">' + esc(x.repo) + '</td><td class="mono subtle">' + esc(x.branch) + '</td><td class="muted">' + x.harness + '</td><td>' + (x.touched ? x.touched : '<span class="muted">—</span>') + '</td><td>' + (x.ch ? '<span class="c-gold">±</span>' : '<span class="muted">—</span>') + '</td><td class="muted">—</td><td class="muted">—</td><td class="muted">—</td><td class="muted">' + dur(x.since) + "</td></tr>").join("");
-  $("#ov").innerHTML = h + "</tbody></table></div>";
-}
-
-// ---- palette ----
-let pal = { items: [], i: 0 };
-function palItems(q) {
-  const out = [];
-  const add = (g, label, hint, run, glyph) => out.push({ g, label, hint, run, glyph });
-  let mode = "";
-  if (q[0] === ">" || q[0] === "#" || q[0] === "@") { mode = q[0]; q = q.slice(1); }
-  q = q.trim().toLowerCase();
-  const m = (t) => !q || t.toLowerCase().includes(q);
-  if (!mode) sessions.slice().sort((a, b) => ({ input: 0, done: 1, working: 2 }[a.state] - { input: 0, done: 1, working: 2 }[b.state]) || b.since - a.since).forEach((s) => { if (m(s.name + " " + s.branch)) add("Sessions", s.name, stateWord(s) + " · " + dur(NOW - s.since), () => focus(s.id), '<span class="dot s-' + s.state + '" style="margin:0;display:inline-block"></span>'); });
-  if (!mode || mode === "#") { const seen = {}; sessions.forEach((s) => s.worktrees.concat(idle).forEach((w) => { if (!seen[w.path] && m(w.name + " " + (w.branch || ""))) { seen[w.path] = 1; add("Worktrees", w.name, w.branch || "", () => { st.itab = "worktrees"; render(); }, '<span class="muted">&#9095;</span>'); } })); }
-  if (!mode || mode === ">") [["New worktree in hub", "n"], ["Clean up landed work (3 candidates)", "x"], ["Review changes of selected session", "r"], ["Send notes to selected session", "s"], ["Toggle Overview", "⌘O"], ["Refresh", "⌘R"]].forEach((a) => { if (m(a[0])) add("Actions", a[0], a[1], a[0].includes("Overview") ? () => setMode(st.mode === "focus" ? "overview" : "focus") : () => {}, '<span class="c-done">→</span>'); });
   return out;
 }
-function renderPal() {
-  const q = $("#pin").value; pal.items = palItems(q); pal.i = Math.min(pal.i, Math.max(0, pal.items.length - 1));
-  let h = "", last = "";
-  pal.items.forEach((it, i) => { if (it.g !== last) { h += '<div class="ph">' + it.g + "</div>"; last = it.g; } h += '<div class="it' + (i === pal.i ? " on" : "") + '" data-pi="' + i + '">' + it.glyph + "<span>" + esc(it.label) + '</span><span class="hint">' + esc(it.hint) + "</span></div>"; });
-  $("#pres").innerHTML = h || '<div class="muted" style="padding:14px">Nothing matches.</div>';
-  const on = $("#pres .it.on"); if (on) on.scrollIntoView({ block: "nearest" });
+function sortL(items) {
+  const a = items.slice();
+  if (st.lsort === "name") a.sort((x, y) => x.name.localeCompare(y.name));
+  else if (st.lsort === "repo" || st.lsort === "branch") a.sort((x, y) => x.branch.localeCompare(y.branch));
+  else if (st.lsort === "time") a.sort((x, y) => y.since - x.since);
+  else a.sort((x, y) => (y.state === "input") - (x.state === "input") || y.since - x.since);
+  return a;
 }
-function openPal() { $("#scrim").classList.add("on"); $("#pin").value = ""; pal.i = 0; renderPal(); $("#pin").focus(); }
-function closePal() { $("#scrim").classList.remove("on"); }
+function rows() {
+  const r = [];
+  groups().forEach((g) => {
+    r.push({ k: "g:" + g.key, t: "group", g });
+    if (st.gfold[g.key]) return;
+    g.items.forEach((s) => { r.push({ k: "s:" + s.id, t: "session", s }); if (st.expanded[s.id]) s.touched.forEach((w) => r.push({ k: "w:" + s.id + ":" + w.path, t: "wt", s, w })); });
+    (g.idle || []).forEach((w) => r.push({ k: "i:" + w.path, t: "idle", w }));
+  });
+  return r;
+}
+const curIdx = (r) => Math.max(0, (r || rows()).findIndex((x) => x.k === st.cur));
+function setCur(k, jump) {
+  if (jump && st.cur !== k) st.prev = st.cur;
+  st.cur = k; const row = rows().find((x) => x.k === k);
+  if (row && (row.t === "session" || row.t === "wt")) { st.sel = row.s.id; st.icur = 0; }
+}
+function rowText(r) { return r.t === "group" ? r.g.label : r.t === "session" ? r.s.name + " " + r.s.branch + " " + r.s.harness + " " + KIND_WORD[kindOf(r.s)] : r.w.name + " " + (r.w.branch || ""); }
+const hl = (t) => { t = esc(t); const q = st.search.q; if (!q) return t; const i = t.toLowerCase().indexOf(esc(q).toLowerCase()); return i < 0 ? t : t.slice(0, i) + "<mark>" + t.slice(i, i + esc(q).length) + "</mark>" + t.slice(i + esc(q).length); };
+const markOf = (id) => Object.keys(st.marks).filter((k) => st.marks[k] === id).map((k) => '<span class="mk">' + k + "</span>").join("");
 
-// ---- actions ----
-function focus(id) { st.sel = id; if (!st.open.includes(id)) st.open.push(id); st.mode = "focus"; render(); }
-function setMode(m) { st.mode = m; render(); }
-function toast(html, id) { const t = $("#toast"); t.innerHTML = html; t.classList.add("on"); t.onclick = () => { t.classList.remove("on"); if (id) focus(id); }; clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 7000); }
-function render() {
-  $("#body").className = "body" + (st.mode === "overview" ? " overview" : st.inspector ? "" : " noinspect");
-  document.querySelectorAll("#modeseg button").forEach((b) => b.classList.toggle("on", b.dataset.mode === st.mode));
-  document.querySelectorAll("#grpseg button").forEach((b) => b.classList.toggle("on", b.dataset.g === st.group));
-  renderList(); if (st.mode === "overview") renderOv(); else { renderMain(); if (st.inspector) renderInsp(); }
+function renderList() {
+  const r = rows(); const ci = curIdx(r); let h = "";
+  r.forEach((x, i) => {
+    const rel = i === ci ? i + 1 : Math.abs(i - ci); const gut = '<span class="gut">' + rel + "</span>"; const cur = i === ci ? " cur" : "";
+    if (x.t === "group") { const folded = st.gfold[x.g.key]; h += '<div class="grp' + (x.g.attn ? " attn" : "") + cur + '" data-k="' + x.k + '"><span class="gut" style="padding-top:0;' + (i === ci ? "color:var(--accent);font-weight:700" : "") + '">' + rel + '</span><span class="ch">' + ic(folded ? "right" : "down", "sm") + esc(x.g.label) + '<span class="n">' + (x.g.items.length + (x.g.idle ? x.g.idle.length : 0)) + "</span></span></div>"; return; }
+    if (x.t === "session") {
+      const s = x.s, kd = kindOf(s), n = s.touched.length;
+      h += '<div class="row s-' + s.state + (kd === "park" ? " park" : "") + cur + '" data-k="' + x.k + '">' + gut + '<span class="si">' + sIcon(s) + '</span><div><div class="t1"><span class="name">' + hl(s.name) + "</span>" + (s.harness !== SNAP.default_harness ? '<span class="tag">' + s.harness + "</span>" : "") + markOf(s.id) + "</div>";
+      h += '<div class="t2"><span class="mono">' + ic("branch", "sm") + " " + hl(s.branch) + "</span>" + (s.ownW.changes ? '<span class="chip ch" title="uncommitted changes">' + ic("diff", "sm") + "</span>" : "") + prChip(s.ownW);
+      if (n) h += '<span class="chip">' + ic(st.expanded[s.id] ? "down" : "right", "sm") + ic("folder", "sm") + n + "</span>";
+      const nn = s.notes.length; if (nn) h += '<span class="chip ch">' + ic("note", "sm") + nn + "</span>";
+      h += "</div>";
+      if (s.state === "input") h += '<div class="detail">' + esc(s.detail) + '<div class="k"><span><kbd>gy</kbd> allow once</span><span><kbd>gn</kbd> deny</span><span><kbd>⏎</kbd> open</span></div></div>';
+      h += '</div><span class="time">' + dur(nowS() - s.since) + "</span></div>";
+    } else if (x.t === "wt") {
+      const w = x.w;
+      h += '<div class="row wrow' + cur + '" data-k="' + x.k + '">' + gut + '<span class="si" style="padding-left:14px">' + ic("folder", "sm c-mut") + '</span><div><div class="t1"><span class="name">' + hl(w.name) + '</span><span class="mono mut" style="font-size:11px">' + ic("branch", "sm") + " " + esc(w.branch || "") + "</span></div><div class='t2'>" + (w.changes ? '<span class="chip ch">' + ic("diff", "sm") + "</span>" : "") + prChip(w) + (notesOf(w) ? '<span class="chip ch">' + ic("note", "sm") + notesOf(w) + "</span>" : "") + '</div></div><span class="time">' + w.how + "</span></div>";
+    } else {
+      const w = x.w;
+      h += '<div class="row idle' + cur + '" data-k="' + x.k + '">' + gut + '<span class="si">' + ic("dashed", "st-untracked") + '</span><div><div class="t1"><span class="name">' + hl(w.name) + '</span></div><div class="t2"><span class="mono">' + ic("branch", "sm") + " " + esc(w.branch || "detached") + "</span>" + (w.changes ? '<span class="chip ch">' + ic("diff", "sm") + "</span>" : "") + prChip(w) + '</div></div><span class="time">' + dur(nowS() - w.last_chat) + "</span></div>";
+    }
+  });
+  $("#slist").innerHTML = h;
+  const c = { input: 0, done: 0, working: 0 }; sessions.forEach((s) => c[s.state]++);
+  $("#pills").innerHTML = '<span class="pill' + (c.input ? " hot" : "") + '">' + ic("bell", "sm") + "<b>" + c.input + "</b> needs you</span><span class='pill'>" + ic("msg", "sm c-done") + "<b>" + c.done + "</b> your turn</span><span class='pill'>" + ic("loader", "sm c-work") + "<b>" + c.working + "</b> working</span>";
 }
-document.addEventListener("click", (e) => {
-  const t = e.target; const c = (sel) => t.closest(sel);
-  let x;
-  if ((x = c("[data-ans]"))) { const s = byId(x.dataset.ans); s.state = "working"; s.detail = ""; render(); toast("<b>Sent.</b> " + esc(s.name) + " continues.", null); return; }
-  if ((x = c("[data-cont]"))) { toast("Continuing in the background: <b>" + esc(x.dataset.cont.split("/").pop()) + "</b>", null); return; }
-  if ((x = c("[data-wt]"))) { st.expanded[x.dataset.wt] = !st.expanded[x.dataset.wt]; renderList(); e.stopPropagation(); return; }
-  if ((x = c("[data-sid2]"))) { focus(x.dataset.sid2); return; }
-  if ((x = c("[data-sid]"))) { focus(x.dataset.sid); return; }
-  if (c("#tstale")) { st.staleOpen = !st.staleOpen; renderList(); return; }
-  if ((x = c("[data-close]"))) { const id = x.dataset.close; st.open = st.open.filter((o) => o !== id); if (st.sel === id) st.sel = st.open[0] || null; render(); e.stopPropagation(); return; }
-  if ((x = c("[data-tab]"))) { st.sel = x.dataset.tab; render(); return; }
-  if ((x = c("[data-itab]"))) { st.itab = x.dataset.itab; renderInsp(); return; }
-  if (c("#ttouch")) { st.showTouched[st.sel] = !st.showTouched[st.sel]; renderInsp(); return; }
-  if (c("#tsplit")) { st.split = !st.split; renderMain(); return; }
-  if ((x = c("[data-g]"))) { st.group = x.dataset.g; render(); return; }
-  if ((x = c("[data-mode]"))) { setMode(x.dataset.mode); return; }
-  if (c("#tinsp")) { st.inspector = !st.inspector; render(); return; }
-  if (c("#openpal")) { openPal(); return; }
-  if (c("#sim")) { const s = sessions.find((q) => q.state === "done" && q.name === "daily-digest"); s.state = "input"; s.since = NOW; s.detail = "Claude needs your permission to run: terraform apply tfplan"; s.prompt = "apply the plan"; render(); toast('<b>&#9679; needs you</b> · daily-digest<br><span class="subtle">Claude needs your permission to run: terraform apply tfplan</span>', s.id); return; }
-  if ((x = c("[data-f]"))) { st.filter = x.dataset.f; renderOv(); return; }
-  if ((x = c("[data-sort]"))) { const k = x.dataset.sort; st.sort = st.sort[0] === k ? [k, -st.sort[1]] : [k, 1]; renderOv(); return; }
-  if ((x = c("[data-ov]"))) { if (x.dataset.k === "s") focus(x.dataset.ov); else toast("Idle worktree: <b>Continue</b>, <b>Start new</b>, <b>Review</b>, <b>Clean up</b>", null); return; }
-  if ((x = c("[data-pi]"))) { const it = pal.items[+x.dataset.pi]; closePal(); it.run(); return; }
-  if (t.id === "scrim") { closePal(); return; }
-  if ((x = c("[data-act]"))) { const a = x.dataset.act; toast(a === "review" ? "Opens the <b>review</b> in the main area (file list, diff, notes)." : a === "clean" ? "Opens the <b>cleanup plan</b> as a sheet, with the reason per worktree." : "(mockup) " + a, null); }
-});
-document.addEventListener("keydown", (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key === "k") { e.preventDefault(); openPal(); return; }
-  if ($("#scrim").classList.contains("on")) {
-    if (e.key === "Escape") closePal();
-    else if (e.key === "ArrowDown") { e.preventDefault(); pal.i = Math.min(pal.i + 1, pal.items.length - 1); renderPal(); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); pal.i = Math.max(pal.i - 1, 0); renderPal(); }
-    else if (e.key === "Enter") { const it = pal.items[pal.i]; if (it) { closePal(); it.run(); } }
+
+function termText(s) {
+  const hist = []; for (let i = 0; i < 14; i++) hist.push('<span class="mu">\u25cf ' + ["Read", "Grep", "Edit", "Bash", "Read"][(hash(s.name) + i) % 5] + "(" + ["src/lib.rs", "Cargo.toml", "src/main.rs", "just test", "README.md"][(hash(s.name) + i * 3) % 5] + ")</span>");
+  const t = hist.join("\n") + '\n\n<span class="u">&gt; ' + esc(s.prompt || "continue with the plan") + "</span>\n\n";
+  let b;
+  if (s.state === "input") b = '<span class="mu">\u25cf Bash(terraform plan -out=tfplan)</span>\n<span class="mu">  \u23bf  Plan: 3 to add, 1 to change, 0 to destroy.</span>\n\n<span class="box">' + esc(s.detail) + "\n\n  1. Yes\n  2. Yes, and don't ask again for terraform commands\n  3. No, and tell Claude what to do differently</span>";
+  else if (s.state === "working") b = '<span class="mu">\u25cf Read(src/rows.ts)</span>\n<span class="ok">\u25cf</span> Working through it. I will report back when the change is in.\n<span class="hl">\u2733</span> <span class="sub">Composing\u2026 (esc to interrupt)</span>';
+  else b = '<span class="mu">\u25cf Edit(' + esc(s.branch) + '/src/main.rs)</span>\n<span class="mu">  \u23bf  Updated with 12 additions and 3 removals</span>\n<span class="mu">\u25cf Bash(just test)</span>\n<span class="mu">  \u23bf  42 passed; 0 failed</span>\n\n<span class="ok">\u25cf</span> Done. Everything is committed on <span class="hl">' + esc(s.branch) + "</span>, tests pass.\n  Want me to open a PR, or keep going with the follow-ups?";
+  return t + b + (s.log.length ? "\n\n" + s.log.join("\n") : "");
+}
+function termBox(s, zone) {
+  const f = st.zone === zone, ins = f && st.mode === "INSERT";
+  return '<div class="term' + (f ? " focus" : "") + (ins ? " ins" : "") + '" data-z="' + zone + '"><div class="th">' + sIcon(s) + '<b style="color:var(--text)">' + esc(s.name) + "</b><span>" + s.harness + " \u00b7 " + ic("branch", "sm") + " " + esc(s.branch) + '</span><span style="margin-left:auto" class="mono">' + s.pane + '</span></div><div class="tbody" data-sid="' + s.id + '">' + termText(s) + (ins ? '\n<span class="ok">\u203a</span> ' + esc(s.draft) + '<span class="caret"></span>' : "") + "</div></div>";
+}
+function tabsHtml() {
+  const s = byId(st.sel); const tabs = st.tabs.slice(); const prev = s && !tabs.includes(s.id);
+  let h = '<div class="tabs">';
+  tabs.forEach((id, i) => { const o = byId(id); h += '<div class="tab' + (id === st.sel ? " on" : "") + '"><span class="nn">' + (i + 1) + "</span>" + sIcon(o) + '<span class="l">' + esc(o.name) + "</span>" + markOf(id) + "</div>"; });
+  if (prev) h += '<div class="tab on prev"><span class="nn">\u2022</span>' + sIcon(s) + '<span class="l">' + esc(s.name) + "</span></div>";
+  return h + '<span class="sp"></span><span class="mut" style="padding:0 8px 6px;font-size:11.5px">' + (st.split ? "split: " + (st.split === "v" ? "vertical" : "horizontal") : "gt next tab") + "</span></div>";
+}
+function diffFor(w) {
+  return [{ path: "src/main.rs", lines: [{ t: "h", x: "@@ -12,7 +12,9 @@ fn run(" + w.name + ")" }, { t: " ", x: "    let cfg = load()?;" }, { t: "-", x: "    let rows = fetch(&cfg);" }, { t: "+", x: "    let rows = fetch(&cfg).await?;" }, { t: "+", x: '    log::info!("{} rows", rows.len());' }, { t: " ", x: "    render(rows)" }, { t: " ", x: "}" }, { t: "h", x: "@@ -40,3 +42,8 @@ mod tests" }, { t: " ", x: "    #[test]" }, { t: "+", x: "    fn empty_list() {" }, { t: "+", x: "        assert!(run_empty().is_ok());" }, { t: "+", x: "    }" }] },
+    { path: "README.md", lines: [{ t: "h", x: "@@ -1,4 +1,5 @@" }, { t: " ", x: "# " + w.name }, { t: "+", x: "Run just test before pushing." }, { t: " ", x: "" }, { t: "-", x: "TODO" }] }];
+}
+function reviewHtml() {
+  const rv = st.review; const files = diffFor(rv.w); const f = files[rv.fi];
+  let h = '<div class="rv"><div class="rfiles"><div class="mut" style="padding:4px 8px 8px">' + ic("folder", "sm") + " " + esc(rv.w.name) + "</div>" + files.map((x, i) => '<div class="rfile' + (i === rv.fi ? " on" : "") + '">' + ic("diff", "sm c-input") + esc(x.path) + "</div>").join("") + '<div class="mut" style="padding:14px 8px;font-size:11px;line-height:2"><kbd>j</kbd><kbd>k</kbd> line &nbsp;<kbd>]c</kbd> hunk<br><kbd>]f</kbd> file &nbsp;<kbd>a</kbd> add note<br><kbd>q</kbd> back</div></div><div class="rdiff" id="rdiff">';
+  f.lines.forEach((l, i) => { const cls = l.t === "+" ? "add" : l.t === "-" ? "del" : l.t === "h" ? "h" : ""; h += '<div class="dl ' + cls + (i === rv.li ? " cur" : "") + '"><span class="no">' + (l.t === "h" ? "" : i) + '</span><span class="sub">' + (l.t === "h" ? "" : l.t) + "</span><span>" + esc(l.x) + "</span></div>"; rv.notes.filter((q) => q.file === f.path && q.line === i).forEach((q) => { h += '<div class="dnote">' + ic("note", "sm c-input") + " " + esc(q.text) + "</div>"; }); });
+  return h + "</div></div>";
+}
+function renderMain() {
+  const m = $("#main"); const s = byId(st.sel); const row = rows().find((x) => x.k === st.cur);
+  if (!s) { m.innerHTML = '<div class="empty"><div><div class="big">No session</div>move with j / k</div></div>'; return; }
+  let h = tabsHtml(); const kd = kindOf(s);
+  h += '<div class="shead">' + sIcon(s) + "<div><h2>" + esc(s.name) + '</h2><div class="meta"><span class="mono">' + ic("branch", "sm") + " " + esc(s.branch) + "</span>" + (s.ownW.changes ? '<span class="chip ch">' + ic("diff", "sm") + "changes</span>" : '<span class="mut">clean</span>') + prChip(s.ownW) + "<span>" + KIND_WORD[kd] + " for " + dur(nowS() - s.since) + "</span><span>" + s.harness + "</span></div></div><span class='sp'></span><span class='mut' style='font-size:11.5px'><kbd>\u2423r</kbd> review <kbd>\u2423s</kbd> send <kbd>\u2423p</kbd> PR <kbd>\u2423x</kbd> clean</span></div>";
+  if (st.review) h += reviewHtml();
+  else if (row && row.t === "idle") h += '<div class="empty"><div>' + ic("dashed", "st-untracked") + '<div class="big">' + esc(row.w.name) + "</div><div>idle worktree \u00b7 last chat " + dur(nowS() - row.w.last_chat) + ' ago</div><div style="margin-top:10px"><kbd>\u23ce</kbd> continue &nbsp;<kbd>\u2423r</kbd> review &nbsp;<kbd>\u2423x</kbd> clean up</div></div></div>';
+  else {
+    const o = st.split ? byId(st.split2) : null;
+    h += '<div class="terms" style="' + (o && st.split === "s" ? "grid-template-rows:1fr 1fr" : "grid-template-columns:" + (o ? "1fr 1fr" : "1fr")) + '">' + termBox(s, "term") + (o ? termBox(o, "term2") : "") + "</div>";
+  }
+  m.innerHTML = h;
+  m.querySelectorAll(".tbody").forEach((el) => { const x = byId(el.dataset.sid); el.scrollTop = x.scroll == null ? el.scrollHeight : x.scroll; });
+  const rd = $("#rdiff"); if (rd) { const c = rd.querySelector(".cur"); if (c) c.scrollIntoView({ block: "nearest" }); }
+}
+const cardsOf = (s) => [s.ownW].concat(st.expanded[s.id] ? s.touched : []);
+function wcard(w, i) {
+  return '<div class="wcard' + (st.zone === "insp" && st.icur === i ? " cur" : "") + '"><div class="r1">' + ic("folder", "c-mut") + "<b>" + esc(w.name) + '</b><span class="tag">' + w.how + '</span></div><div class="r2"><span class="mono">' + ic("branch", "sm") + " " + esc(w.branch || "detached") + "</span>" + (w.changes ? '<span class="chip ch dash" title="illustrative diffstat: needs server">' + ic("diff", "sm") + (1 + hash(w.path) % 9) + " files +" + (8 + hash(w.path) % 140) + " \u2212" + (hash(w.path) % 60) + "</span>" : "<span>clean</span>") + prChip(w) + (notesOf(w) ? '<span class="chip ch">' + ic("note", "sm") + notesOf(w) + "</span>" : "") + '</div><div class="hint"><span><kbd>\u23ce</kbd> review</span><span><kbd>\u2423x</kbd> clean</span></div></div>';
+}
+function renderInsp() {
+  const s = byId(st.sel); const el = $("#insp"); if (!s) { el.innerHTML = ""; return; }
+  let h = '<div class="scroll"><div class="isec">' + ic("folder", "sm") + " Own worktree</div>" + wcard(s.ownW, 0);
+  h += '<div class="isec">' + ic("folder", "sm") + " Touched worktrees \u00b7 " + s.touched.length + "</div>";
+  if (!s.touched.length) h += '<div class="fold-line">stayed in its own worktree</div>';
+  else if (!st.expanded[s.id]) h += '<div class="fold-line">' + ic("right", "sm") + "<span>" + s.touched.map((w) => esc(w.name)).slice(0, 3).join(", ") + (s.touched.length > 3 ? " +" + (s.touched.length - 3) : "") + '</span> <kbd>zo</kbd> to open</div>';
+  else h += s.touched.map((w, i) => wcard(w, i + 1)).join("");
+  h += '<div class="isec">' + ic("note", "sm") + " Notes \u00b7 " + s.notes.length + "</div>";
+  h += s.notes.length ? s.notes.map((q) => '<div class="note"><div class="w">' + esc(q.wt) + " \u00b7 " + esc(q.file) + ":" + q.line + "</div>" + esc(q.text) + "</div>").join("") + '<div class="fold-line"><kbd>\u2423s</kbd> send to session</div>' : '<div class="fold-line">none \u00b7 <kbd>a</kbd> in review adds one</div>';
+  h += '<div class="isec">' + ic("term", "sm") + " Session</div><dl class='kv'><dt>harness</dt><dd>" + s.harness + "</dd><dt>pane</dt><dd class='mono'>" + s.pane + "</dd><dt>cwd</dt><dd class='mono' style='word-break:break-all'>" + esc(s.cwd.replace("/home/dev", "~")) + "</dd></dl></div>";
+  el.innerHTML = h;
+}
+function ovRows() {
+  const A = sessions.map((s) => ({ k: "s", id: s.id, w: s, state: kindOf(s), name: s.name, branch: s.branch, harness: s.harness, touched: s.touched.length, ch: (s.ownW.changes || s.touched.some((w) => w.changes)) ? 1 : 0, pr: prOf(s.ownW), notes: s.notes.length, since: nowS() - s.since }))
+    .concat(idle.map((w) => ({ k: "i", id: w.path, w, state: "idle", name: w.name, branch: w.branch || "", harness: w.last_harness, touched: 0, ch: w.changes ? 1 : 0, pr: prOf(w), notes: 0, since: nowS() - w.last_chat })));
+  const ord = { input: 0, done: 1, park: 2, working: 3, idle: 4, untracked: 5, background: 3 };
+  let r = A.filter((x) => st.ofilter === "all" || (st.ofilter === "changes" ? x.ch : st.ofilter === "done" ? (x.state === "done" || x.state === "park") : x.state === st.ofilter));
+  const [key, dir] = st.osort;
+  r.sort((a, b) => { const va = key === "state" ? ord[a.state] : a[key], vb = key === "state" ? ord[b.state] : b[key]; return (va > vb ? 1 : va < vb ? -1 : (a.since - b.since)) * dir; });
+  return r;
+}
+function renderOv() {
+  const r = ovRows(); st.ocur = clamp(st.ocur, 0, Math.max(0, r.length - 1));
+  const cols = [["state", "State"], ["name", "Session / worktree"], ["branch", "Branch"], ["harness", "Harness"], ["touched", "Touched"], ["ch", "Changes"], ["pr", "PR"], ["notes", "Notes"], ["since", "In state"]];
+  let h = '<div class="ovbar"><b style="font-size:15px">Overview</b><span class="mut">sort <b class="sub">' + st.osort[0] + (st.osort[1] > 0 ? " \u25b4" : " \u25be") + "</b> \u00b7 filter <b class='sub'>" + st.ofilter + "</b> \u00b7 <kbd>o</kbd> cycle sort <kbd>f</kbd> cycle filter <kbd>\u23ce</kbd> open <kbd>q</kbd> back</span></div>";
+  h += '<div class="tw"><table><thead><tr><th></th>' + cols.map((c) => '<th class="' + (st.osort[0] === c[0] ? "sorted" : "") + '">' + c[1] + "</th>").join("") + "</tr></thead><tbody>";
+  r.forEach((x, i) => {
+    const kd = x.state === "idle" ? ["dashed", "st-untracked", "idle"] : [KIND_IC[x.state][0], KIND_IC[x.state][1], KIND_WORD[x.state]];
+    const p = x.pr; const pk = p ? PRI[p.kind] : null;
+    h += '<tr class="' + (i === st.ocur ? "cur" : "") + '"><td class="g">' + (i === st.ocur ? i + 1 : Math.abs(i - st.ocur)) + "</td><td>" + ic(kd[0], kd[1]) + " " + kd[2] + "</td><td><b>" + hl(x.name) + '</b></td><td class="mono sub">' + esc(x.branch) + '</td><td class="mut">' + x.harness + "</td><td>" + (x.touched ? ic("folder", "sm") + " " + x.touched : '<span class="mut">\u2014</span>') + "</td><td>" + (x.ch ? ic("diff", "sm c-input") : '<span class="mut">\u2014</span>') + "</td><td>" + (p ? ic(pk[0], "sm " + pk[1]) + " #" + p.number + " " + ic(CII[p.ci][0], "sm " + CII[p.ci][1]) : '<span class="mut">\u2014</span>') + "</td><td>" + (x.notes ? ic("note", "sm c-input") + " " + x.notes : '<span class="mut">\u2014</span>') + '</td><td class="mut">' + dur(x.since) + "</td></tr>";
+  });
+  $("#ov").innerHTML = h + "</tbody></table></div>";
+  const c = $("#ov tr.cur"); if (c) c.scrollIntoView({ block: "nearest" });
+}
+
+const ZN = { list: "sessions", term: "terminal", term2: "terminal 2", insp: "inspector", ov: "overview", review: "review" };
+const disp = (t) => ({ Space: "\u2423", CR: "\u23ce", Esc: "\u238b", BS: "\u232b", Tab: "\u21e5" }[t] || (t.indexOf("C-") === 0 ? "\u2303" + t.slice(2) : t));
+function renderStatus() {
+  const s = byId(st.sel); const r = rows(); const ci = curIdx(r);
+  let h = '<span class="mode ' + st.mode + '">' + st.mode + "</span><span class='sg'>" + ic("layout", "sm") + ZN[st.zone] + "</span>";
+  if (s) h += "<span class='sg'>" + sIcon(s) + "<b>" + esc(s.name) + "</b></span><span class='sg mono'>" + ic("branch", "sm") + esc(s.branch) + "</span>";
+  h += "<span class='sp'></span>";
+  const c = { input: 0, done: 0, working: 0 }; sessions.forEach((x) => c[x.state]++);
+  h += "<span class='sg'>" + ic("bell", "sm c-input") + c.input + " " + ic("msg", "sm c-done") + c.done + " " + ic("loader", "sm c-work") + c.working + "</span><span class='sg'>" + ic("palette", "sm") + THEMES[st.theme].label + "</span><span class='sg mono' style='border:0'>" + (st.view === "overview" ? ovRows().length + " rows" : (ci + 1) + "/" + r.length) + "</span>";
+  $("#statusl").innerHTML = h;
+}
+function renderCmd() {
+  let h = "";
+  if (st.cmd) { const c = st.cmd; h = '<span class="pfx">' + esc(c.pfx === "note" ? "note>" : c.pfx) + "</span><span>" + esc(c.text) + '</span><span class="caret"></span>'; }
+  else if (st.msg) h = '<span class="msg ' + st.msg.k + '">' + esc(st.msg.t) + "</span>";
+  else h = '<span class="mut">' + (st.mode === "INSERT" ? "-- INSERT --  keys go to the session \u00b7 \u2303q leaves \u00b7 \u238b is sent to the session" : "\u2423 menu \u00b7 : command \u00b7 / search \u00b7 ? help") + "</span>";
+  h += '<span class="showcmd">' + (P.count !== "" ? "<kbd>" + P.count + "</kbd>" : "") + P.keys.map((k) => "<kbd>" + disp(k) + "</kbd>").join("") + "</span>";
+  $("#cmdl").innerHTML = h;
+  const comp = $("#comp");
+  if (st.cmd && st.cmd.pfx === ":") { const cs = completions(st.cmd.base != null ? st.cmd.base : st.cmd.text); if (cs.length) { comp.className = "comp"; comp.innerHTML = cs.map((c, i) => '<div class="' + (i === st.cmd.ci ? "on" : "") + '"><span>' + esc(c.v) + '</span><span class="d">' + esc(c.d || "") + "</span></div>").join(""); } else comp.className = "comp hide"; }
+  else comp.className = "comp hide";
+}
+function say(t, k) { st.msg = { t, k: k || "" }; clearTimeout(say.t); say.t = setTimeout(() => { st.msg = null; renderCmd(); }, 6000); renderCmd(); }
+function toast(html) { const t = $("#toast"); t.innerHTML = html; t.className = "toast"; clearTimeout(toast.t); toast.t = setTimeout(() => (t.className = "toast hide"), 6000); }
+function renderOverlay() {
+  const o = st.ov, el = $("#scrim");
+  if (!o) { el.className = "scrim hide"; return; }
+  el.className = "scrim";
+  if (o.kind === "help") {
+    const g = {}; KEYMAP.forEach((k) => { (g[k.group] = g[k.group] || []).push(k); });
+    el.innerHTML = '<div class="pal" style="width:900px"><div class="q">' + ic("book") + "<b>Key map</b><span class='mut'>q or \u238b closes</span></div><div class='helpg'>" + Object.keys(g).map((n) => "<div><h5>" + n + "</h5>" + g[n].map((k) => '<div class="e"><kbd>' + esc(k.keys) + "</kbd><span class='sub'>" + esc(k.desc) + "</span></div>").join("") + "</div>").join("") + "</div></div>";
     return;
   }
-  if (e.key === "j" || e.key === "k") { const ids = [...document.querySelectorAll("#slist [data-sid]")].map((n) => n.dataset.sid); const i = ids.indexOf(st.sel); const n = ids[Math.max(0, Math.min(ids.length - 1, i + (e.key === "j" ? 1 : -1)))]; if (n) { st.sel = n; if (!st.open.includes(n)) st.open.push(n); render(); } }
-  if (e.key === "w") { st.showTouched[st.sel] = !st.showTouched[st.sel]; st.itab = "worktrees"; render(); }
+  if (o.kind === "clean") {
+    el.innerHTML = '<div class="pal"><div class="q">' + ic("trash") + "<b>Clean up</b><span class='mut'>worktrees whose work has landed</span></div><div class='res'>" + o.items.map((x, i) => '<div class="it' + (i === o.i ? " on" : "") + '">' + ic(x.ok ? (o.sel[i] ? "check" : "dashed") : "x", x.ok ? (o.sel[i] ? "c-ok" : "c-mut") : "c-err") + "<span>" + esc(x.w.name) + '</span><span class="hint">' + esc(x.why) + "</span></div>").join("") + '</div><div class="foot"><span><kbd>j</kbd><kbd>k</kbd> move</span><span><kbd>\u2423</kbd> toggle</span><span><kbd>\u23ce</kbd> remove selected</span><span><kbd>\u238b</kbd> cancel</span></div></div>';
+    return;
+  }
+  const items = o.items(); o.i = clamp(o.i, 0, Math.max(0, items.length - 1));
+  let h = "", last = "";
+  items.forEach((it, i) => { if (it.g !== last) { h += '<div class="ph">' + it.g + "</div>"; last = it.g; } h += '<div class="it' + (i === o.i ? " on" : "") + '">' + it.icon + "<span>" + esc(it.label) + "</span>" + (it.sw ? '<span class="sw">' + it.sw.map((c) => '<i style="background:' + c + '"></i>').join("") + "</span>" : "") + '<span class="hint">' + esc(it.hint || "") + "</span></div>"; });
+  el.innerHTML = '<div class="pal"><div class="q">' + ic(o.kind === "theme" ? "palette" : "search") + (o.kind === "theme" ? "<b>Colorscheme</b><span class='mut'>live preview \u00b7 j k to move</span>" : "<span>" + esc(o.q) + '</span><span class="caret"></span>') + "</div><div class='res'>" + (h || '<div class="mut" style="padding:12px">Nothing matches.</div>') + '</div><div class="foot"><span><kbd>\u2303n</kbd><kbd>\u2303p</kbd> move</span><span><kbd>\u23ce</kbd> select</span><span><kbd>\u238b</kbd> close</span></div></div>';
+  const on = el.querySelector(".it.on"); if (on) on.scrollIntoView({ block: "nearest" });
+}
+function render() {
+  const b = $("#body"); b.className = "body" + (st.view === "overview" ? " overview" : st.inspOn ? "" : " noinsp");
+  $("#list").className = "pane list" + (st.zone === "list" ? " focus" : "");
+  $("#insp").className = "pane insp" + (st.zone === "insp" ? " focus" : "");
+  $("#main").className = "pane main" + (st.zone === "review" ? " focus" : "");
+  $("#ov").className = "ovp pane" + (st.zone === "ov" ? " focus" : "");
+  renderList(); if (st.view === "overview") renderOv(); else { renderMain(); if (st.inspOn) renderInsp(); }
+  renderStatus(); renderCmd(); renderOverlay();
+  const c = document.querySelector(".row.cur, .grp.cur"); if (c) c.scrollIntoView({ block: "nearest" });
+}
+
+const KEYMAP = []; const DEFS = []; const GROUPN = { "Space": "leader", "Space w": "window", "C-w": "window", "g": "goto", "z": "fold", "]": "next", "[": "prev", "m": "set mark", "'": "jump to mark" };
+const ALLZ = ["list", "term", "term2", "insp", "ov", "review"];
+function def(seq, desc, group, fn, o) { o = o || {}; const d = { t: seq.split(" "), desc, group, fn, z: o.z || ALLZ, rep: !!o.rep }; DEFS.push(d); if (!o.hide) KEYMAP.push({ keys: seq.replace(/Space/g, "\u2423").replace(/C-/g, "\u2303").replace(/CR/g, "\u23ce"), desc, group, z: d.z.length === ALLZ.length ? "all" : d.z.join(",") }); }
+const zoneOrder = () => ["list", "term"].concat(st.split ? ["term2"] : [], st.inspOn ? ["insp"] : []);
+function focusDir(d) { if (st.view === "overview" || st.review) return; const z = zoneOrder(); const i = z.indexOf(st.zone); st.zone = z[clamp((i < 0 ? 0 : i) + d, 0, z.length - 1)]; if (st.zone === "insp") st.icur = clamp(st.icur, 0, Math.max(0, cardsOf(byId(st.sel)).length - 1)); render(); }
+function vmove(d) {
+  const z = st.zone;
+  if (z === "list") { const r = rows(); setCur(r[clamp(curIdx(r) + d, 0, r.length - 1)].k); }
+  else if (z === "ov") st.ocur = clamp(st.ocur + d, 0, ovRows().length - 1);
+  else if (z === "insp") st.icur = clamp(st.icur + d, 0, cardsOf(byId(st.sel)).length - 1);
+  else if (z === "term" || z === "term2") scrollTerm(d * 36);
+  else if (z === "review") { const f = diffFor(st.review.w)[st.review.fi]; st.review.li = clamp(st.review.li + d, 0, f.lines.length - 1); }
+  render();
+}
+function vgoto(i) {
+  const z = st.zone;
+  if (z === "list") { const r = rows(); setCur(r[clamp(i, 0, r.length - 1)].k, true); }
+  else if (z === "ov") st.ocur = clamp(i, 0, ovRows().length - 1);
+  else if (z === "insp") st.icur = clamp(i, 0, cardsOf(byId(st.sel)).length - 1);
+  else if (z === "term" || z === "term2") { const el = document.querySelector('.term[data-z="' + z + '"] .tbody'); if (el) { const s = byId(el.dataset.sid); s.scroll = i === 0 ? 0 : null; } }
+  else if (z === "review") { st.review.li = clamp(i, 0, diffFor(st.review.w)[st.review.fi].lines.length - 1); }
+  render();
+}
+const vlast = () => st.zone === "list" ? rows().length - 1 : st.zone === "ov" ? ovRows().length - 1 : st.zone === "insp" ? cardsOf(byId(st.sel)).length - 1 : st.zone === "review" ? diffFor(st.review.w)[st.review.fi].lines.length - 1 : 1e9;
+function scrollTerm(dy) { const el = document.querySelector('.term[data-z="' + (st.zone === "term2" ? "term2" : "term") + '"] .tbody'); if (!el) return; const s = byId(el.dataset.sid); const max = el.scrollHeight - el.clientHeight; const v = clamp(el.scrollTop + dy, 0, max); s.scroll = v >= max - 2 ? null : v; }
+const curSession = () => { const r = rows().find((x) => x.k === st.cur); return r && (r.t === "session" || r.t === "wt") ? r.s : byId(st.sel); };
+function openSession(s, ins) { if (!s) return; st.sel = s.id; if (!st.tabs.includes(s.id)) st.tabs.push(s.id); st.view = "focus"; st.review = null; if (st.split && st.split2 === s.id) st.split2 = st.tabs.find((x) => x !== s.id) || null; st.zone = "term"; if (ins) enterInsert(); else render(); }
+function enterInsert() { if (!byId(st.sel)) return; st.mode = "INSERT"; st.review = null; if (st.zone !== "term2") st.zone = "term"; byId(st.sel).scroll = null; render(); }
+function leaveInsert() { st.mode = "NORMAL"; render(); }
+function toRow(k) { const s = k.indexOf("s:") === 0 ? byId(k.slice(2)) : null; if (s) { groups().forEach((g) => { if (g.items.includes(s)) delete st.gfold[g.key]; }); } st.zone = "list"; st.view = "focus"; setCur(k, true); render(); }
+function nextState(state, dir) { const list = rows().filter((r) => r.t === "session" && r.s.state === state); if (!list.length) return say("no session is " + KIND_WORD[state], "err"); const r = rows(); const ci = curIdx(r); let pick = null; if (dir > 0) pick = list.find((x) => r.indexOf(x) > ci) || list[0]; else pick = list.slice().reverse().find((x) => r.indexOf(x) < ci) || list[list.length - 1]; toRow(pick.k); say((dir > 0 ? "]" : "[") + " " + KIND_WORD[state] + ": " + pick.s.name); }
+function searchNext(dir) { const q = st.search.q.toLowerCase(); if (!q) return say("no previous search", "err"); const L = st.zone === "ov" ? ovRows().map((x) => x.name + " " + x.branch) : rows().map(rowText); const cur = st.zone === "ov" ? st.ocur : curIdx(); for (let n = 1; n <= L.length; n++) { const i = (cur + dir * n + L.length * 2) % L.length; if (L[i].toLowerCase().includes(q)) { if (st.zone === "ov") st.ocur = i; else setCur(rows()[i].k, true); render(); return say("/" + st.search.q + "  [" + (i + 1) + "/" + L.length + "]"); } } say("pattern not found: " + st.search.q, "err"); }
+function tabGo(n) { const t = st.tabs; if (!t.length) return say("no tabs open: press \u23ce on a session", "err"); const i = clamp(n, 0, t.length - 1); toRow("s:" + t[i]); st.sel = t[i]; render(); }
+const curTab = () => st.tabs.indexOf(st.sel);
+function doReview(w, s) { if (!w) return say("nothing to review here", "err"); st.review = { w, sid: s ? s.id : st.sel, fi: 0, li: 0, notes: [], zprev: st.zone }; st.zone = "review"; st.mode = "NORMAL"; render(); }
+function reviewTarget() { const r = rows().find((x) => x.k === st.cur); if (st.zone === "insp") return cardsOf(byId(st.sel))[st.icur]; if (r && (r.t === "wt" || r.t === "idle")) return r.w; const s = byId(st.sel); return s ? s.ownW : null; }
+function doSend() { const s = curSession(); if (!s) return; if (!s.notes.length) return say("no pending notes for " + s.name + " (open a review, a adds one)", "err"); const n = s.notes.length; s.notes = []; s.state = "working"; s.since = nowS(); s.log.push('<span class="u">&gt; (' + n + " review notes from atlas)</span>"); say("sent " + n + " notes to " + s.name + " \u2192 working", "ok"); fakeReply(s); render(); }
+function fakeReply(s) { setTimeout(() => { s.log.push('<span class="ok">\u25cf</span> Done with that. Tests pass.'); s.state = "done"; s.since = nowS(); toast("<b>your turn</b> \u00b7 " + esc(s.name) + '<br><span class="sub">finished</span>'); render(); }, 1800); }
+function doPR() { const w = reviewTarget(); const p = w && prOf(w); if (!p) return say("no PR for " + (w ? w.branch : "?") + " \u00b7 gh pr create from the session", "err"); say("opening #" + p.number + " in the browser (" + PRI[p.kind][2] + ", CI " + p.ci + ")", "ok"); }
+function doClean() { const items = idle.map((w) => ({ w, ok: !w.changes, why: w.changes ? "uncommitted changes: kept" : "no changes, branch in main (illustrative)" })); st.ov = { kind: "clean", items, sel: items.map((x) => x.ok), i: 0 }; st.mode = "CLEAN"; render(); }
+function doNew(branch) { if (!branch) { startCmd(":", "new "); return; } const id = "new-" + branch; if (byId(id)) return say("already exists: " + branch, "err"); const s = { id, harness: SNAP.default_harness, state: "working", title: branch + "-" + (hash(branch) % 0xffffff).toString(16).padStart(6, "0").slice(0, 6), since: nowS(), cwd: "/home/dev/projects/hub." + branch, pane: "%" + (20 + sessions.length), background: false, repo: "hub", worktrees: [], name: branch, repoName: "hub", branch, touched: [], ownW: { path: "../hub." + branch, name: "hub." + branch, branch, how: "own", changes: false, pr: null, notes: 0 }, detail: "", log: [], draft: "", scroll: null, notes: [], prompt: "start " + branch };
+  sessions.push(s); say("created ../hub." + branch + " and started " + s.harness, "ok"); toRow("s:" + id); openSession(s, true); }
+function doSimulate() { const s = sessions.find((q) => q.name === "daily-digest" && q.state !== "input"); if (!s) return say("already simulated", "err"); s.state = "input"; s.since = nowS(); s.detail = "Claude needs your permission to run: terraform apply tfplan (simulated)"; render(); toast("<b>needs you</b> \u00b7 daily-digest<br><span class='sub'>" + esc(s.detail) + "</span>"); }
+function setTheme(n, quiet) { st.theme = n; const v = THEMES[n].v; for (const k in v) document.documentElement.style.setProperty("--" + k, v[k]); if (!quiet) say("colorscheme " + n + " \u00b7 " + THEMES[n].note, "ok"); }
+function pushUndo(f, label) { st.undo.push({ f, label }); }
+function setSection(s, name) { const old = st.secOf[s.id]; const oldNames = st.secNames.slice(); if (name === "-") delete st.secOf[s.id]; else { if (!st.secNames.includes(name)) st.secNames.push(name); st.secOf[s.id] = name; } pushUndo(() => { if (old) st.secOf[s.id] = old; else delete st.secOf[s.id]; st.secNames = oldNames; }, "section move"); say(name === "-" ? s.name + " back to its group" : s.name + " \u2192 section " + name + "  (u undoes)", "ok"); render(); }
+function openFind() { st.ov = { kind: "find", q: "", i: 0, items: () => findItems(st.ov.q) }; st.mode = "FIND"; render(); }
+function findItems(q) {
+  q = q.toLowerCase(); const out = []; const m = (t) => !q || t.toLowerCase().includes(q);
+  sessions.forEach((s) => { if (m(s.name + " " + s.branch)) out.push({ g: "Sessions", icon: sIcon(s), label: s.name, hint: KIND_WORD[kindOf(s)] + " \u00b7 " + dur(nowS() - s.since), run: () => { toRow("s:" + s.id); } }); });
+  const seen = {}; sessions.forEach((s) => s.touched.concat(idle).forEach((w) => { if (!seen[w.path] && m(w.name + " " + (w.branch || ""))) { seen[w.path] = 1; out.push({ g: "Worktrees", icon: ic("folder", "c-mut"), label: w.name, hint: w.branch || "", run: () => { const o = sessions.find((s) => s.touched.includes(w)); if (o) { st.expanded[o.id] = true; toRow("w:" + o.id + ":" + w.path); } else { st.group = "repo"; toRow("i:" + w.path); } } }); } }));
+  CMDS.forEach((c) => { if (m(c.name + " " + c.d)) out.push({ g: "Commands", icon: ic("term", "c-done"), label: ":" + c.name, hint: c.d, run: () => (c.args ? startCmd(":", c.name + " ") : runCmd(c.name)) }); });
+  return out;
+}
+function openThemePicker() { const names = Object.keys(THEMES); const orig = st.theme; st.ov = { kind: "theme", q: "", i: names.indexOf(st.theme), orig, items: () => names.map((n) => ({ g: "Colorschemes", icon: ic("palette", n === orig ? "c-ok" : "c-mut"), label: THEMES[n].label, hint: THEMES[n].note, sw: [THEMES[n].v.bg, THEMES[n].v.input, THEMES[n].v.done, THEMES[n].v.work, THEMES[n].v.err], name: n, run: () => setTheme(n) })) }; st.mode = "PICK"; render(); }
+function closeOv(cancel) { const o = st.ov; if (o && o.kind === "theme" && cancel) setTheme(o.orig, true); st.ov = null; st.mode = "NORMAL"; render(); }
+
+const CMDS = [
+ { name: "new", d: "new worktree + session", args: () => [{ v: "<branch>" }], run: (a) => doNew(a[0]) },
+ { name: "review", d: "review the worktree under the cursor", run: () => doReview(reviewTarget(), curSession()) },
+ { name: "clean", d: "clean up landed work", run: () => doClean() },
+ { name: "send", d: "send review notes to the session", run: () => doSend() },
+ { name: "pr", d: "open the pull request", run: () => doPR() },
+ { name: "section", d: "move session to a section (- removes)", args: () => st.secNames.map((v) => ({ v })).concat([{ v: "-", d: "remove from section" }, { v: "<name>" }]), run: (a) => { const s = curSession(); if (!a[0]) return say("usage: :section <name>", "err"); setSection(s, a[0]); } },
+ { name: "sort", d: "sort sessions / overview", args: () => ["state", "time", "name", "branch", "repo"].map((v) => ({ v })), run: (a) => { const k = a[0] || "state"; st.lsort = k === "state" ? "default" : k; st.osort = [k === "time" ? "since" : k === "repo" ? "branch" : k, 1]; say("sort " + k, "ok"); render(); } },
+ { name: "filter", d: "overview filter", args: () => ["all", "input", "done", "working", "idle", "changes"].map((v) => ({ v })), run: (a) => { st.ofilter = a[0] || "all"; say("filter " + st.ofilter, "ok"); render(); } },
+ { name: "group", d: "group the list by attention or repo", args: () => [{ v: "attention" }, { v: "repo" }], run: (a) => { st.group = a[0] === "repo" ? "repo" : "attention"; say("grouped by " + st.group, "ok"); render(); } },
+ { name: "colorscheme", d: "switch palette", args: () => Object.keys(THEMES).map((v) => ({ v, d: THEMES[v].note })), run: (a) => { if (!a[0]) return openThemePicker(); if (!THEMES[a[0]]) return say("unknown colorscheme: " + a[0], "err"); setTheme(a[0]); render(); } },
+ { name: "split", d: "horizontal split", run: () => doSplit("s") }, { name: "vsplit", d: "vertical split", run: () => doSplit("v") }, { name: "only", d: "close other panes", run: () => { st.split = null; render(); } },
+ { name: "close", d: "close the tab (alias :q)", run: () => closeTab() }, { name: "quit", d: "quit (mockup: no-op)", run: () => say("(mockup) atlas would quit here; sessions keep running", "ok") },
+ { name: "go", d: "jump to a session by name", args: () => sessions.map((s) => ({ v: s.name, d: KIND_WORD[kindOf(s)] })), run: (a) => { const s = sessions.find((x) => x.name === a[0]) || sessions.find((x) => x.name.indexOf(a[0] || "\u0000") === 0); if (!s) return say("no session: " + a[0], "err"); toRow("s:" + s.id); } },
+ { name: "mark", d: "pin the session to a letter", args: () => "abcdefghij".split("").map((v) => ({ v })), run: (a) => setMark(a[0]) },
+ { name: "overview", d: "toggle the overview table", run: () => toggleOv() },
+ { name: "simulate", d: "demo: a session asks for input", run: () => doSimulate() },
+ { name: "help", d: "key map", run: () => { st.ov = { kind: "help" }; st.mode = "HELP"; render(); } }
+];
+const ALIAS = { q: "close", "q!": "close", qa: "quit", colo: "colorscheme", sp: "split", vs: "vsplit", ov: "overview", b: "go", h: "help", rev: "review" };
+function resolveCmd(n) { if (ALIAS[n]) n = ALIAS[n]; const ex = CMDS.find((c) => c.name === n); if (ex) return ex; const p = CMDS.filter((c) => c.name.indexOf(n) === 0); return p.length === 1 ? p[0] : null; }
+function runCmd(line) { line = line.trim(); if (!line) return; const parts = line.split(/\s+/); const c = resolveCmd(parts[0]); if (!c) return say("not an atlas command: " + parts[0], "err"); c.run(parts.slice(1)); }
+function completions(text) {
+  const parts = text.split(" "); const last = parts[parts.length - 1];
+  if (parts.length === 1) return CMDS.filter((c) => c.name.indexOf(last) === 0).map((c) => ({ v: c.name, d: c.d }));
+  const c = resolveCmd(parts[0]); if (!c || !c.args) return [];
+  return c.args().filter((a) => a.v.toLowerCase().indexOf(last.toLowerCase()) === 0 || a.v[0] === "<");
+}
+function startCmd(pfx, text) { st.cmd = { pfx, text: text || "", base: null, ci: -1, h: -1 }; st.mode = pfx === "/" ? "SEARCH" : "COMMAND"; if (pfx === "/") st.search.origin = st.zone === "ov" ? st.ocur : st.cur; render(); }
+function endCmd() { st.cmd = null; st.mode = "NORMAL"; render(); }
+function cmdKey(t) {
+  const c = st.cmd;
+  if (t === "Esc" || t === "C-c") { if (c.pfx === "/") { st.search.q = ""; if (st.zone === "ov") st.ocur = st.search.origin; else if (st.search.origin) st.cur = st.search.origin; } return endCmd(); }
+  if (t === "CR") { const txt = c.text; if (c.pfx === ":") { if (txt.trim()) st.hist.unshift(txt); endCmd(); runCmd(txt); } else if (c.pfx === "/") { st.search.q = txt; endCmd(); if (txt) say("/" + txt); } else if (c.pfx === "note") { endCmd(); const rv = st.review; const f = diffFor(rv.w)[rv.fi]; rv.notes.push({ file: f.path, line: rv.li, text: txt }); const s = byId(rv.sid); s.notes.push({ wt: rv.w.name, file: f.path, line: rv.li, text: txt }); say("note added \u00b7 " + s.notes.length + " pending \u00b7 \u2423s sends", "ok"); render(); } return; }
+  if (t === "BS") { if (!c.text) return endCmd(); c.text = c.text.slice(0, -1); c.base = null; c.ci = -1; }
+  else if (t === "C-u") { c.text = ""; c.base = null; c.ci = -1; }
+  else if (t === "C-w") { c.text = c.text.replace(/\s*\S+\s*$/, ""); c.base = null; c.ci = -1; }
+  else if (c.pfx === ":" && (t === "Tab" || t === "C-n" || t === "S-Tab" || t === "C-p")) {
+    if (c.base == null) c.base = c.text; const cs = completions(c.base); if (!cs.length) return render();
+    c.ci = (c.ci + (t === "Tab" || t === "C-n" ? 1 : -1) + cs.length) % cs.length; const w = c.base.split(" "); w[w.length - 1] = cs[c.ci].v; c.text = w.join(" ");
+  } else if (c.pfx === ":" && (t === "Up" || t === "Down")) { c.h = clamp(c.h + (t === "Up" ? 1 : -1), -1, st.hist.length - 1); c.text = c.h < 0 ? "" : st.hist[c.h]; c.base = null; c.ci = -1; }
+  else if (t === "Space") { c.text += " "; c.base = null; c.ci = -1; }
+  else if (t.length === 1) { c.text += t; c.base = null; c.ci = -1; }
+  if (c.pfx === "/") incSearch();
+  render();
+}
+function incSearch() { const q = st.cmd.text.toLowerCase(); st.search.q = st.cmd.text; if (!q) return; if (st.zone === "ov") { const L = ovRows(); const i = L.findIndex((x, n) => n >= st.search.origin && (x.name + " " + x.branch).toLowerCase().includes(q)); if (i >= 0) st.ocur = i; return; } const r = rows(); const o = Math.max(0, r.findIndex((x) => x.k === st.search.origin)); for (let n = 0; n < r.length; n++) { const x = r[(o + n) % r.length]; if (rowText(x).toLowerCase().includes(q)) { setCur(x.k); return; } } }
+function setMark(l) { if (!/^[a-z]$/.test(l || "")) return say("mark: a-z", "err"); const s = curSession(); st.marks[l] = s.id; say("mark " + l + " \u2192 " + s.name + "  (jump with '" + l + ")", "ok"); render(); }
+function doSplit(kind) { if (st.view === "overview") return; const s = byId(st.sel); const other = st.tabs.find((x) => x !== s.id) || sessions.find((x) => x.id !== s.id).id; st.split = kind; st.split2 = other; if (!st.tabs.includes(s.id)) st.tabs.push(s.id); say((kind === "v" ? "vertical" : "horizontal") + " split \u00b7 second pane shows " + byId(other).name + " \u00b7 \u2303w l moves there", "ok"); render(); }
+function closeTab() { const s = byId(st.sel); const i = st.tabs.indexOf(st.sel); if (i < 0) return say("no tab to close", "err"); st.tabs.splice(i, 1); say("closed tab " + s.name, "ok"); const n = st.tabs[Math.min(i, st.tabs.length - 1)]; if (n) toRow("s:" + n); else render(); }
+function toggleOv() { if (st.view === "overview") { st.view = "focus"; st.zone = "list"; } else { st.view = "overview"; st.zone = "ov"; st.review = null; st.mode = "NORMAL"; } render(); }
+function fold(op) {
+  const r = rows().find((x) => x.k === st.cur); if (!r) return; const s = r.t === "session" || r.t === "wt" ? r.s : null;
+  if (r.t === "group" && st.zone === "list") { const k = r.g.key; st.gfold[k] = op === "o" ? false : op === "c" ? true : !st.gfold[k]; return render(); }
+  if (st.zone === "insp") { const x = byId(st.sel); if (x && x.touched.length) st.expanded[x.id] = op === "o" ? true : op === "c" ? false : !st.expanded[x.id]; if (!st.expanded[x.id]) st.icur = 0; return render(); }
+  if (!s) return;
+  const cur = !!st.expanded[s.id]; const nv = op === "o" ? true : op === "c" ? false : !cur;
+  if (op === "c" && !cur && r.t === "session") { const g = groups().find((g) => g.items.includes(s)); if (g) { st.gfold[g.key] = true; setCur("g:" + g.key); return render(); } }
+  if (!s.touched.length) return say(s.name + " touched no other worktrees", "");
+  st.expanded[s.id] = nv; if (!nv && r.t === "wt") setCur("s:" + s.id); render();
+}
+
+def("j", "down ({n}j)", "motion", (n) => vmove(n || 1)); def("Down", "down", "motion", (n) => vmove(n || 1), { hide: true });
+def("k", "up", "motion", (n) => vmove(-(n || 1))); def("Up", "up", "motion", (n) => vmove(-(n || 1)), { hide: true });
+def("C-d", "half page down", "motion", () => vmove(6)); def("C-u", "half page up", "motion", () => vmove(-6));
+def("g g", "first row", "motion", (n) => vgoto(n ? n - 1 : 0)); def("G", "last row ({n}G: row n)", "motion", (n) => vgoto(n ? n - 1 : vlast()));
+def("h", "pane left", "panes", () => focusDir(-1), { z: ["list", "term", "term2", "insp"] }); def("l", "pane right", "panes", () => focusDir(1), { z: ["list", "term", "term2", "insp"] });
+["C-w", "Space w"].forEach((p, pi) => { const o = { hide: pi === 1 };
+  def(p + " h", "pane left", "panes", () => focusDir(-1), o); def(p + " l", "pane right", "panes", () => focusDir(1), o); def(p + " j", "pane down", "panes", () => focusDir(1), o); def(p + " k", "pane up", "panes", () => focusDir(-1), o);
+  def(p + " w", "next pane", "panes", () => { const z = zoneOrder(); st.zone = z[(z.indexOf(st.zone) + 1) % z.length]; render(); }, o);
+  def(p + " s", "split horizontal", "panes", () => doSplit("s"), o); def(p + " v", "split vertical", "panes", () => doSplit("v"), o);
+  def(p + " c", "close split", "panes", () => { st.split = null; if (st.zone === "term2") st.zone = "term"; render(); }, o); def(p + " o", "only this pane", "panes", () => { st.split = null; st.inspOn = false; st.zone = "term"; render(); }, o); });
+const goInsert = () => { const s = curSession(); if (s) { st.sel = s.id; if (st.zone !== "term2") st.zone = "term"; st.view = "focus"; if (!st.tabs.includes(s.id)) st.tabs.push(s.id); enterInsert(); } };
+def("i", "INSERT: type into the session", "modes", goInsert, { z: ["list", "term", "term2", "insp", "ov"] });
+def("a", "INSERT (append)", "modes", goInsert, { z: ["list", "term", "term2", "insp", "ov"] });
+def("CR", "list: open session + INSERT / review worktree / continue idle", "modes", () => { const r = rows().find((x) => x.k === st.cur); if (!r) return; if (r.t === "group") return fold("a"); if (r.t === "session") openSession(r.s, true); else if (r.t === "wt") doReview(r.w, r.s); else say("continuing " + r.w.name + " in the background (claude --continue)", "ok"); }, { z: ["list"] });
+def("CR", "terminal: INSERT", "modes", () => enterInsert(), { z: ["term", "term2"], hide: true });
+def("CR", "inspector: review this worktree", "modes", () => doReview(cardsOf(byId(st.sel))[st.icur], byId(st.sel)), { z: ["insp"], hide: true });
+def("CR", "overview: open in focus view", "modes", () => { const x = ovRows()[st.ocur]; if (!x) return; if (x.k === "s") { st.view = "focus"; openSession(byId(x.id), true); } else say("idle worktree " + x.name + ": continuing in the background", "ok"); }, { z: ["ov"], hide: true });
+def(":", "command line", "modes", () => startCmd(":")); def("/", "search", "modes", () => startCmd("/"), { z: ["list", "ov"] });
+def("n", "next match", "search", () => searchNext(1), { z: ["list", "ov"] }); def("N", "previous match", "search", () => searchNext(-1), { z: ["list", "ov"] });
+def("?", "key map", "modes", () => { st.ov = { kind: "help" }; st.mode = "HELP"; render(); });
+def("z o", "open fold (show touched worktrees)", "fold", () => fold("o"), { z: ["list", "insp"], rep: true }); def("z c", "close fold", "fold", () => fold("c"), { z: ["list", "insp"], rep: true });
+def("z a", "toggle fold", "fold", () => fold("a"), { z: ["list", "insp"], rep: true });
+def("z R", "open all folds", "fold", () => { sessions.forEach((s) => { if (s.touched.length) st.expanded[s.id] = true; }); st.gfold = {}; say("all touched worktrees shown", "ok"); render(); }, { z: ["list", "insp"] });
+def("z M", "close all folds", "fold", () => { st.expanded = {}; const r = rows().find((x) => x.k === st.cur); if (r && r.t === "wt") setCur("s:" + r.s.id); st.icur = 0; say("touched worktrees hidden", "ok"); render(); }, { z: ["list", "insp"] });
+def("] q", "next session that needs you", "jump", () => nextState("input", 1)); def("[ q", "previous session that needs you", "jump", () => nextState("input", -1));
+def("] d", "next session whose turn it is", "jump", () => nextState("done", 1)); def("[ d", "previous done session", "jump", () => nextState("done", -1));
+def("m {a-z}", "mark session", "marks", (n, a) => setMark(a), { z: ["list", "term", "insp"], rep: true }); def("' {a-z}", "jump to marked session", "marks", (n, a) => { const id = st.marks[a]; if (!id) return say("mark " + a + " not set", "err"); toRow("s:" + id); });
+def("' '", "jump back", "marks", () => { if (!st.prev) return say("no previous position", "err"); toRow(st.prev); });
+def("g t", "next tab ({n}gt: tab n)", "tabs", (n) => { if (n) tabGo(n - 1); else tabGo((curTab() + 1) % Math.max(1, st.tabs.length)); }); def("g T", "previous tab", "tabs", () => tabGo((curTab() - 1 + st.tabs.length) % Math.max(1, st.tabs.length)));
+def("g y", "answer yes to a waiting session", "act", () => { const s = curSession(); if (!s || s.state !== "input") return say("this session is not waiting", "err"); s.state = "working"; s.since = nowS(); s.detail = ""; s.log.push('<span class="u">&gt; 1 (allow once)</span>'); say("allowed once \u2192 " + s.name + " working", "ok"); fakeReply(s); render(); }, { z: ["list", "term", "insp"] });
+def("g n", "answer no to a waiting session", "act", () => { const s = curSession(); if (!s || s.state !== "input") return say("this session is not waiting", "err"); s.state = "done"; s.since = nowS(); s.detail = ""; s.log.push('<span class="u">&gt; 3 (denied)</span>'); say("denied \u2192 " + s.name, "ok"); render(); }, { z: ["list", "term", "insp"] });
+def(".", "repeat last action", "act", () => { if (!st.last) return say("nothing to repeat", "err"); runDef(st.last.d, st.last.n, st.last.a, true); });
+def("u", "undo section move", "act", () => { const u = st.undo.pop(); if (!u) return say("nothing to undo", "err"); u.f(); say("undid " + u.label, "ok"); render(); }, { z: ["list"] });
+def("o", "overview: cycle sort", "overview", () => { const k = ["state", "name", "branch", "since", "touched"]; st.osort = [k[(k.indexOf(st.osort[0]) + 1) % k.length], 1]; render(); }, { z: ["ov"] });
+def("f", "overview: cycle filter", "overview", () => { const k = ["all", "input", "done", "working", "idle", "changes"]; st.ofilter = k[(k.indexOf(st.ofilter) + 1) % k.length]; st.ocur = 0; render(); }, { z: ["ov"] });
+def("q", "overview: back", "overview", () => toggleOv(), { z: ["ov"] });
+def("] f", "review: next file", "review", () => { const rv = st.review; rv.fi = Math.min(rv.fi + 1, 1); rv.li = 0; render(); }, { z: ["review"] }); def("[ f", "review: previous file", "review", () => { const rv = st.review; rv.fi = Math.max(rv.fi - 1, 0); rv.li = 0; render(); }, { z: ["review"] });
+def("] c", "review: next hunk", "review", () => { const rv = st.review; const L = diffFor(rv.w)[rv.fi].lines; for (let i = rv.li + 1; i < L.length; i++) if (L[i].t === "h") { rv.li = i; break; } render(); }, { z: ["review"] });
+def("[ c", "review: previous hunk", "review", () => { const rv = st.review; const L = diffFor(rv.w)[rv.fi].lines; for (let i = rv.li - 1; i >= 0; i--) if (L[i].t === "h") { rv.li = i; break; } render(); }, { z: ["review"] });
+def("a", "review: add a note on this line", "review", () => startCmd("note", ""), { z: ["review"] });
+def("q", "review: close", "review", () => { const z = st.review.zprev; st.review = null; st.zone = z === "review" ? "list" : z; render(); }, { z: ["review"] });
+const LEAD = (k, d, fn, o) => def("Space " + k, d, "leader", fn, o);
+LEAD("f", "find (palette)", () => openFind()); LEAD("n", "new worktree", () => doNew("")); LEAD("r", "review", () => doReview(reviewTarget(), curSession()), { rep: true });
+LEAD("s", "send notes", () => doSend(), { rep: true }); LEAD("x", "clean up", () => doClean()); LEAD("p", "open PR", () => doPR(), { rep: true });
+LEAD("t", "toggle overview table", () => toggleOv()); LEAD("c", "colorscheme", () => openThemePicker()); LEAD("g", "group by attention / repo", () => { st.group = st.group === "attention" ? "repo" : "attention"; say("grouped by " + st.group, "ok"); render(); });
+LEAD("i", "toggle inspector", () => { st.inspOn = !st.inspOn; if (!st.inspOn && st.zone === "insp") st.zone = "term"; render(); }); LEAD("q", "close tab", () => closeTab());
+LEAD("d", "demo: a session asks for input", () => doSimulate()); LEAD("?", "key map", () => { st.ov = { kind: "help" }; st.mode = "HELP"; render(); });
+
+function runDef(d, n, a, isRep) { try { d.fn(n, a); } catch (e) { say("error: " + e.message, "err"); console.error(e); } if (d.rep && !isRep) st.last = { d, n, a }; }
+function tok(e) {
+  const k = e.key; if (["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(k)) return null;
+  if (e.metaKey) return "M-" + k.toLowerCase();
+  if (e.ctrlKey) return "C-" + (k.length === 1 ? k.toLowerCase() : k);
+  return { " ": "Space", Escape: "Esc", Enter: "CR", Backspace: "BS", ArrowDown: "Down", ArrowUp: "Up", ArrowLeft: "Left", ArrowRight: "Right" }[k] || (k === "Tab" ? (e.shiftKey ? "S-Tab" : "Tab") : k);
+}
+const tmatch = (dt, k) => dt === k || (dt === "{a-z}" && /^[a-z]$/.test(k));
+function clearPend() { P.keys = []; P.count = ""; clearTimeout(P.timer); hideWK(); renderCmd(); }
+function candsFor() { return DEFS.filter((d) => d.z.includes(st.zone) && P.keys.every((k, i) => d.t[i] !== undefined && tmatch(d.t[i], k))); }
+function showWK() {
+  const cs = candsFor(); if (!P.keys.length || !cs.length) return;
+  const n = P.keys.length, map = {};
+  cs.forEach((d) => { if (d.t.length <= n) return; const nx = d.t[n]; const e = (map[nx] = map[nx] || { k: nx, n: 0, leaf: null }); e.n++; if (d.t.length === n + 1) e.leaf = d.desc; });
+  const pre = P.keys.join(" "); const items = Object.values(map).sort((a, b) => a.k.localeCompare(b.k));
+  const el = $("#wk"); el.className = "wk";
+  el.innerHTML = "<h4>" + (P.count !== "" ? P.count + " \u00b7 " : "") + (GROUPN[pre] || "keys") + " \u00b7 " + P.keys.map(disp).join(" ") + '</h4><div class="g">' + items.map((e) => '<div class="e"><kbd>' + esc(e.k === "{a-z}" ? "a-z" : disp(e.k)) + "</kbd>" + (e.leaf ? "<span>" + esc(e.leaf) + "</span>" : '<span class="grpn">+' + (GROUPN[pre + " " + e.k] || "more") + " (" + e.n + ")</span>") + "</div>").join("") + "</div>";
+  P.wk = true;
+}
+function hideWK() { P.wk = false; $("#wk").className = "wk hide"; }
+function normalKey(t) {
+  if (t === "Esc") { clearPend(); st.search.q = ""; st.msg = null; render(); return; }
+  if (!P.keys.length && ((/^[1-9]$/.test(t)) || (P.count !== "" && /^\d$/.test(t)))) { P.count += t; renderCmd(); return; }
+  P.keys.push(t); clearTimeout(P.timer);
+  const cs = candsFor();
+  if (!cs.length) { clearPend(); return; }
+  const exact = cs.find((d) => d.t.length === P.keys.length), longer = cs.some((d) => d.t.length > P.keys.length);
+  if (exact && !longer) { const n = P.count === "" ? null : +P.count; const a = P.keys[P.keys.length - 1]; clearPend(); runDef(exact, n, a); return; }
+  renderCmd(); P.timer = setTimeout(showWK, t === "Space" ? 250 : 380);
+}
+function insertKey(t, e) {
+  const s = byId(st.sel);
+  if (st.insEsc) { st.insEsc = false; if (t === "C-n") return leaveInsert(); }
+  if (t === "C-q" || (e.ctrlKey && e.key === "[")) return leaveInsert();
+  if (t === "C-\\") { st.insEsc = true; return; }
+  if (t === "Esc") { say("\u238b went to the session (it needs Esc itself) \u00b7 \u2303q leaves INSERT", ""); return; }
+  if (t === "CR") { if (!s.draft.trim()) return; s.log.push('<span class="u">&gt; ' + esc(s.draft) + "</span>"); s.prompt = s.draft; s.draft = ""; s.state = "working"; s.since = nowS(); s.scroll = null; fakeReply(s); return render(); }
+  if (t === "BS") s.draft = s.draft.slice(0, -1); else if (t === "C-u") s.draft = ""; else if (t === "C-w") s.draft = s.draft.replace(/\s*\S+\s*$/, ""); else if (t === "Space") s.draft += " "; else if (t.length === 1) s.draft += t; else return;
+  renderMain();
+}
+function ovKey(t) {
+  const o = st.ov;
+  if (o.kind === "help") { if (t === "Esc" || t === "q" || t === "?") closeOv(); else if (t === "j") $(".helpg").scrollTop += 60; else if (t === "k") $(".helpg").scrollTop -= 60; return; }
+  if (o.kind === "clean") {
+    if (t === "Esc" || t === "q") return closeOv();
+    if (t === "j" || t === "Down" || t === "C-n") o.i = Math.min(o.i + 1, o.items.length - 1); else if (t === "k" || t === "Up" || t === "C-p") o.i = Math.max(o.i - 1, 0);
+    else if (t === "Space") { if (o.items[o.i].ok) o.sel[o.i] = !o.sel[o.i]; }
+    else if (t === "CR") { const rm = o.items.filter((x, i) => o.sel[i]).map((x) => x.w); idle = idle.filter((w) => !rm.includes(w)); closeOv(); say("removed " + rm.length + " worktrees (git worktree remove; unmerged branches kept)", "ok"); return; }
+    return renderOverlay();
+  }
+  if (t === "Esc") return closeOv(true);
+  const items = o.items();
+  if (t === "C-n" || t === "Down" || (o.kind === "theme" && t === "j")) o.i = Math.min(o.i + 1, items.length - 1); else if (t === "C-p" || t === "Up" || (o.kind === "theme" && t === "k")) o.i = Math.max(o.i - 1, 0);
+  else if (t === "CR") { const it = items[o.i]; st.ov = null; st.mode = "NORMAL"; if (it) it.run(); render(); return; }
+  else if (o.kind === "find" && t === "BS") { o.q = o.q.slice(0, -1); o.i = 0; } else if (o.kind === "find" && t === "C-u") { o.q = ""; o.i = 0; } else if (o.kind === "find" && t === "Space") { o.q += " "; o.i = 0; } else if (o.kind === "find" && t.length === 1) { o.q += t; o.i = 0; }
+  if (o.kind === "theme") { const it = o.items()[o.i]; if (it) setTheme(it.name, true); render(); return; }
+  renderOverlay();
+}
+document.addEventListener("keydown", (e) => {
+  const t = tok(e); if (t === null) return;
+  $("#toast").className = "toast hide";
+  if (t === "M-k") { e.preventDefault(); if (!st.ov) openFind(); return; }
+  if (t === "M-r" || t === "M-l" || t === "M-w") return;
+  e.preventDefault();
+  if (st.ov) return ovKey(t);
+  if (st.cmd) return cmdKey(t);
+  if (st.mode === "INSERT") return insertKey(t, e);
+  normalKey(t);
 });
-$("#pin").addEventListener("input", () => { pal.i = 0; renderPal(); });
-// hover peek
-let pt; const peek = $("#peek");
-document.addEventListener("mouseover", (e) => {
-  const r = e.target.closest(".srow"); clearTimeout(pt);
-  if (!r) { peek.classList.remove("on"); return; }
-  const s = byId(r.dataset.sid); if (!s || s.id === st.sel) { peek.classList.remove("on"); return; }
-  pt = setTimeout(() => { const b = r.getBoundingClientRect(); peek.innerHTML = '<div class="pr"><b style="color:var(--text)">' + esc(s.name) + "</b> · " + stateWord(s) + " " + dur(NOW - s.since) + '</div><pre>' + esc(peekText(s)) + "</pre>"; peek.style.left = b.right + 10 + "px"; peek.style.top = Math.min(b.top, innerHeight - 220) + "px"; peek.classList.add("on"); }, 350);
-});
+$("#slist").addEventListener("click", (e) => { const r = e.target.closest("[data-k]"); if (r) { st.zone = "list"; setCur(r.dataset.k, true); render(); } });
+setTheme(new URLSearchParams(location.search).get("theme") || "rosepine", true);
+const first = rows().find((x) => x.t === "session"); setCur(first.k);
 render();
+if (!/nodemo/.test(location.search)) setTimeout(doSimulate, 900);
+setInterval(() => { if (!st.ov && !st.cmd && st.mode === "NORMAL") render(); }, 20000);
 </script></body></html>
