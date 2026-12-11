@@ -312,6 +312,76 @@ pub fn review_diff(r: &Runner, dir: &Path, base: &str) -> Result<String, GitErro
     Ok(text)
 }
 
+/// Lines added and removed in a review (G-7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DiffStat {
+    pub added: u32,
+    pub removed: u32,
+}
+
+/// Sums `git diff --numstat` output; binary files ("-") count nothing.
+fn parse_numstat(text: &str) -> DiffStat {
+    let (mut added, mut removed) = (0u32, 0u32);
+    for line in text.lines() {
+        let mut cols = line.split('\t');
+        let a = cols.next().and_then(|n| n.parse::<u32>().ok());
+        let r = cols.next().and_then(|n| n.parse::<u32>().ok());
+        added = added.saturating_add(a.unwrap_or(0));
+        removed = removed.saturating_add(r.unwrap_or(0));
+    }
+    DiffStat { added, removed }
+}
+
+/// Lines of an untracked file as git counts them; binary (a NUL early on),
+/// unreadable and huge files count nothing.
+fn count_lines(path: &Path) -> u32 {
+    const MAX: u64 = 8 * 1024 * 1024;
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if meta.file_type().is_symlink() {
+        return 1;
+    }
+    if !meta.is_file() || meta.len() > MAX {
+        return 0;
+    }
+    let Ok(bytes) = fs::read(path) else {
+        return 0;
+    };
+    if bytes.iter().take(8000).any(|b| *b == 0) {
+        return 0;
+    }
+    let newlines = bytes.iter().filter(|b| **b == b'\n').count();
+    let open_line = usize::from(bytes.last().is_some_and(|b| *b != b'\n'));
+    u32::try_from(newlines + open_line).unwrap_or(u32::MAX)
+}
+
+/// Lines added and removed in `dir` against `base` (G-7): `git diff
+/// --numstat <base>` (committed and uncommitted) plus every untracked file
+/// as added, like the review shows. Does not touch the index.
+pub fn diffstat(r: &Runner, dir: &Path, base: &str) -> Result<DiffStat, GitError> {
+    let o = git(r, dir, &["diff", "--numstat", "--no-ext-diff", base])?;
+    if !o.ok() {
+        return Err(GitError::Failed(o.stderr.trim().to_string()));
+    }
+    let mut stat = parse_numstat(&o.stdout);
+    let list = git(
+        r,
+        dir,
+        &["ls-files", "--others", "--exclude-standard", "-z"],
+    )?;
+    for file in list.stdout.split('\0').filter(|f| !f.is_empty()) {
+        stat.added = stat.added.saturating_add(count_lines(&dir.join(file)));
+    }
+    Ok(stat)
+}
+
+/// `diffstat` against the worktree's own review base.
+pub fn worktree_diffstat(r: &Runner, dir: &Path) -> Option<DiffStat> {
+    let base = review_base(r, dir).ok()?;
+    diffstat(r, dir, &base.base).ok()
+}
+
 /// `owner/name` of a GitHub remote URL (ssh or https); None for others (PR-4).
 pub fn owner_repo(url: &str) -> Option<String> {
     let at = url.find("github.com")?;
@@ -644,6 +714,55 @@ mod tests {
         assert!(d.contains("+++ b/u.txt") && d.contains("+untracked"), "{d}");
         assert_eq!(g(&wt, &["status", "--porcelain"]), before);
         assert!(!g(&wt, &["diff", "--cached", "--name-only"]).contains("u.txt"));
+    }
+
+    #[test]
+    fn diffstat_counts_committed_edited_and_untracked_lines() {
+        let (_t, p) = repo();
+        let wt = add_worktree(&p, "feat");
+        let r = Runner::new();
+        commit(&wt, "c.txt", "one\ntwo\nthree\n");
+        fs::write(wt.join("a.txt"), "changed\n").unwrap();
+        fs::write(wt.join("u.txt"), "x\ny").unwrap();
+        fs::write(wt.join("bin.dat"), [0u8, 1, 2, 3]).unwrap();
+        let before = g(&wt, &["status", "--porcelain"]);
+        let s = worktree_diffstat(&r, &wt).unwrap();
+        // a.txt: "a" replaced by "changed" (+1 -1); c.txt +3; u.txt +2.
+        assert_eq!(
+            s,
+            DiffStat {
+                added: 6,
+                removed: 1
+            }
+        );
+        assert_eq!(g(&wt, &["status", "--porcelain"]), before);
+    }
+
+    #[test]
+    fn diffstat_of_a_clean_worktree_is_zero_and_of_a_non_repo_none() {
+        let (_t, p) = repo();
+        let wt = add_worktree(&p, "feat");
+        let r = Runner::new();
+        assert_eq!(
+            worktree_diffstat(&r, &wt),
+            Some(DiffStat {
+                added: 0,
+                removed: 0
+            })
+        );
+        assert_eq!(worktree_diffstat(&r, Path::new("/")), None);
+    }
+
+    #[test]
+    fn numstat_skips_binary_rows() {
+        let s = parse_numstat("3\t1\ta\n-\t-\tb.png\n2\t0\tc\n");
+        assert_eq!(
+            s,
+            DiffStat {
+                added: 5,
+                removed: 1
+            }
+        );
     }
 
     #[test]

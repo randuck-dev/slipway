@@ -263,12 +263,37 @@ impl NotesIndex {
 
 // ---- the collector ---------------------------------------------------------
 
+/// The diffstat of a worktree with changes: the earlier one while its key is
+/// unchanged and it is younger than the idle re-check, else a fresh one (P-1).
+fn stat_for(
+    runner: &Runner,
+    path: &str,
+    key: &Option<String>,
+    prior: Option<Change>,
+) -> Option<git::DiffStat> {
+    if let Some(c) = &prior
+        && c.value
+        && c.stat.is_some()
+        && &c.key == key
+        && c.at.elapsed() < IDLE_RECHECK
+    {
+        return c.stat;
+    }
+    git::worktree_diffstat(runner, Path::new(path))
+}
+
 #[derive(Debug, Clone)]
 struct Change {
     key: Option<String>,
     at: Instant,
     value: bool,
+    /// Lines added/removed against the review base; None while unknown (G-7).
+    stat: Option<git::DiffStat>,
 }
+
+/// What to check for one worktree: its path, current change key, and the
+/// earlier result (reused while the key and age allow it).
+type Check = (String, Option<String>, Option<Change>);
 
 /// A conversation with the worktree and repo it belongs to.
 #[derive(Debug, Clone, PartialEq)]
@@ -542,9 +567,13 @@ impl Collector {
             .flat_map(|r| self.idle_paths(r, &pl))
             .collect();
         self.idle_candidates = !idle.is_empty();
-        let mut todo: Vec<(String, Option<String>)> = Vec::new();
+        let mut todo: Vec<Check> = Vec::new();
         for p in &live {
-            todo.push((p.clone(), git::change_key(Path::new(p))));
+            todo.push((
+                p.clone(),
+                git::change_key(Path::new(p)),
+                self.changes.get(p).cloned(),
+            ));
         }
         for p in &idle {
             let key = git::change_key(Path::new(p));
@@ -553,14 +582,22 @@ impl Collector {
                 .get(p)
                 .is_some_and(|c| c.key == key && c.at.elapsed() < IDLE_RECHECK);
             if force || !fresh {
-                todo.push((p.clone(), key));
+                todo.push((p.clone(), key, self.changes.get(p).cloned()));
             }
         }
-        for (path, key, value) in self.check_changes(todo) {
-            let before = self.changes.get(&path).is_some_and(|c| c.value);
-            changed |= before != value;
+        for (path, key, value, stat) in self.check_changes(todo) {
+            let before = self.changes.get(&path).map(|c| (c.value, c.stat));
+            changed |= before != Some((value, stat)) && (before.is_some() || value);
             let at = Instant::now();
-            self.changes.insert(path, Change { key, at, value });
+            self.changes.insert(
+                path,
+                Change {
+                    key,
+                    at,
+                    value,
+                    stat,
+                },
+            );
         }
         let keep: BTreeSet<&String> = live.iter().chain(idle.iter()).collect();
         self.changes.retain(|p, _| keep.contains(p));
@@ -598,20 +635,28 @@ impl Collector {
         changed
     }
 
-    /// `git::has_changes` for each path, a few at a time (the runner caps them).
+    /// `git::has_changes` for each path, a few at a time (the runner caps
+    /// them), and the diffstat of those with changes (G-7). The stat is
+    /// recomputed only when the change key moved or the last one is older
+    /// than the idle re-check, so untouched worktrees cost no extra git.
     fn check_changes(
         &self,
-        todo: Vec<(String, Option<String>)>,
-    ) -> Vec<(String, Option<String>, bool)> {
+        todo: Vec<Check>,
+    ) -> Vec<(String, Option<String>, bool, Option<git::DiffStat>)> {
         let runner = self.ctx.runner.clone();
         std::thread::scope(|s| {
             let hs: Vec<_> = todo
                 .into_iter()
-                .map(|(p, key)| {
+                .map(|(p, key, prior)| {
                     let runner = runner.clone();
                     s.spawn(move || {
                         let v = git::has_changes(&runner, Path::new(&p));
-                        (p, key, v)
+                        let stat = if v {
+                            stat_for(&runner, &p, &key, prior)
+                        } else {
+                            None
+                        };
+                        (p, key, v, stat)
                     })
                 })
                 .collect();
@@ -898,6 +943,7 @@ impl Collector {
     ) -> model::Worktree {
         let root = repo_root_of(Path::new(path)).map(|r| canon(&r.to_string_lossy()));
         let branch = self.branch_in(root.as_deref(), path);
+        let stat = self.changes.get(path).and_then(|c| c.stat);
         model::Worktree {
             path: path.to_string(),
             name: base_name(path),
@@ -908,8 +954,8 @@ impl Collector {
             notes: notes.count(owner, Some(path)),
             last_chat: None,
             last_harness: None,
-            added: None,
-            removed: None,
+            added: stat.map(|s| s.added),
+            removed: stat.map(|s| s.removed),
         }
     }
 
