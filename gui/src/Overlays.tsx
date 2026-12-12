@@ -126,7 +126,7 @@ export function Overlays() {
     }
     case "find": {
       const items = ctl.findItems(o.q);
-      return <Palette icon="search" head={<><span>{o.q}</span><span className="caret" /></>} i={Math.min(o.i, Math.max(0, items.length - 1))}
+      return <Palette icon="search" head={<span className="typed">{o.q}<span className="caret" /></span>} i={Math.min(o.i, Math.max(0, items.length - 1))}
         rows={items.map((it) => ({ g: it.g, node: <><Icon n={FIND_ICON[it.icon] ?? "term"} c="c-mut" /><span>{it.label}</span><span className="hint">{it.hint}</span></> }))}
         foot={<><span><kbd>⌃n</kbd><kbd>⌃p</kbd> move</span><span><kbd>⏎</kbd> go to it</span><span><kbd>⇧⏎</kbd> go and type (continue an idle worktree)</span><span><kbd>⎋</kbd> close</span></>} />;
     }

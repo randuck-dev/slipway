@@ -45,7 +45,7 @@ export function CmdLine() {
   const { st } = ctl;
   const c = st.cmd;
   let left;
-  if (c) left = <><span className="pfx">{c.pfx === "note" ? "note>" : c.pfx}</span><span>{c.text}</span><span className="caret" /></>;
+  if (c) left = <><span className="pfx">{c.pfx === "note" ? "note>" : c.pfx}</span><span className="typed">{c.text}<span className="caret" /></span></>;
   else if (st.msg) left = <span className={"msg " + st.msg.k}>{st.msg.t}</span>;
   else if (st.review?.anchor != null) left = <span className="msg ok">-- VISUAL --  j k extend the range · a notes it · ⎋ cancels</span>;
   else left = <span className="mut">{st.mode === "INSERT" ? "-- INSERT --  keys go to the session · ⌃q back to the list · ⌃\\ ⌃n normal here · ⎋ goes to the session" : "␣ menu · : command · / search · ? help"}</span>;
