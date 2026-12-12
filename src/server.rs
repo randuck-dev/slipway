@@ -645,12 +645,11 @@ impl Shared {
                 Ok(json!(notes::message(&all, worktree.as_deref())))
             }
             Call::SendNotes { session, force } => self.send_notes(&session, force),
-            Call::CleanupPlan { repo: Some(_), .. } => {
-                Err("cleaning up a whole repo is not built yet".into())
-            }
             Call::CleanupPlan {
-                session, worktree, ..
-            } => self.cleanup_plan(session.as_deref(), worktree.as_deref()),
+                session,
+                worktree,
+                repo,
+            } => self.cleanup_plan(session.as_deref(), worktree.as_deref(), repo.as_deref()),
             Call::CleanupRun {
                 session,
                 worktrees,
@@ -844,6 +843,36 @@ fn all_sessions(snap: &Snapshot) -> impl Iterator<Item = &model::Session> {
         .iter()
         .flat_map(|r| r.sessions.iter().chain(r.untracked.iter()));
     in_sections.chain(in_repos)
+}
+
+/// Every worktree of `repo` (its root) the snapshot shows as landed (C-11).
+fn landed_in_repo(snap: &Snapshot, repo: &str) -> Vec<String> {
+    let repo = canon(repo);
+    let from_sessions = all_sessions(snap).flat_map(|s| s.worktrees.iter());
+    let idle = snap.repos.iter().flat_map(|r| r.idle.iter());
+    let mut out: Vec<String> = Vec::new();
+    for w in from_sessions.chain(idle).filter(|w| w.landed) {
+        let root = collect::repo_root_of(Path::new(&w.path)).map(|r| canon(&r.to_string_lossy()));
+        if root.as_deref() == Some(repo.as_str()) && !out.contains(&w.path) {
+            out.push(w.path.clone());
+        }
+    }
+    out
+}
+
+/// The one session whose own worktree is `path`: the plan of a whole repo
+/// counts it as the owner (closing it comes first, C-4), not as another
+/// session in the way. None when asked for something else or when several
+/// sessions share it.
+fn sole_owner<'a>(snap: &'a Snapshot, path: &str, wanted: bool) -> Option<&'a str> {
+    if !wanted {
+        return None;
+    }
+    let mut owners = all_sessions(snap)
+        .filter(|s| facts_own(&canon(&s.cwd)).as_deref() == Some(path))
+        .map(|s| s.id.as_str());
+    let first = owners.next()?;
+    owners.next().is_none().then_some(first)
 }
 
 fn find_session<'a>(snap: &'a Snapshot, id: &str) -> Option<&'a model::Session> {
@@ -1069,7 +1098,7 @@ impl Shared {
             .map(notes::load)
             .unwrap_or_default()
             .into_iter()
-            .filter(|n| n.worktree == worktree)
+            .filter(|n| n.worktree == notes::canon_path(worktree))
             .collect();
         to_json(&model::Review {
             worktree: worktree.to_string(),
@@ -1145,15 +1174,6 @@ fn state_word(s: State) -> &'static str {
 
 // ---- cleanup (C-1 … C-4) --------------------------------------------------------------
 
-/// A merged or closed PR's state for the cleanup check (C-2).
-fn pr_state(kind: &str) -> &'static str {
-    match kind {
-        "merged" => "MERGED",
-        "closed" => "CLOSED",
-        _ => "OPEN",
-    }
-}
-
 impl Shared {
     /// The last fetched PR of the branch checked out in `path`; for a merged
     /// one its head commit is asked of `gh` (C-2, CL-7, CL-9).
@@ -1174,37 +1194,14 @@ impl Shared {
                 .kind
                 .clone()
         };
-        let state = pr_state(&kind);
+        let state = git::pr_state(&kind);
         let head_oid = (state == "MERGED")
-            .then(|| self.merged_head(&repo, &branch))
+            .then(|| git::merged_head(r, &repo, &branch))
             .flatten();
         Some(git::PrInfo {
             state: state.to_string(),
             head_oid,
         })
-    }
-
-    fn merged_head(&self, repo: &str, branch: &str) -> Option<String> {
-        let args = [
-            "gh",
-            "pr",
-            "list",
-            "-R",
-            repo,
-            "--head",
-            branch,
-            "--state",
-            "merged",
-            "--limit",
-            "1",
-            "--json",
-            "headRefOid",
-            "-q",
-            ".[0].headRefOid",
-        ];
-        let o = self.ctx.runner.run(&args, RunOpts::default()).ok()?;
-        let oid = o.stdout.trim().to_string();
-        (o.ok() && !oid.is_empty()).then_some(oid)
     }
 
     /// Whether the worktree can go, with another live session in it counted (C-2).
@@ -1239,19 +1236,31 @@ impl Shared {
         out
     }
 
-    fn cleanup_plan(&self, session: Option<&str>, worktree: Option<&str>) -> Result<Value, String> {
+    /// C-1, C-11: the plan for one session, one worktree or every landed worktree of a repo.
+    fn cleanup_plan(
+        &self,
+        session: Option<&str>,
+        worktree: Option<&str>,
+        repo: Option<&str>,
+    ) -> Result<Value, String> {
         let snap = self.current();
-        let (cands, own_session, can_close) = match (session, worktree) {
-            (Some(id), None) => {
+        let (cands, own_session, can_close) = match (session, worktree, repo) {
+            (Some(id), None, None) => {
                 let s = find_session(&snap, id).ok_or_else(|| format!("unknown session {id}"))?;
                 (self.session_candidates(s), Some(id), s.pane.is_some())
             }
-            (None, Some(w)) => (vec![(w.to_string(), model::How::Own)], None, false),
-            _ => return Err("give exactly one of session and worktree".into()),
+            (None, Some(w), None) => (vec![(w.to_string(), model::How::Own)], None, false),
+            (None, None, Some(root)) => {
+                let paths = landed_in_repo(&snap, root);
+                let cands = paths.into_iter().map(|p| (p, model::How::Own)).collect();
+                (cands, None, false)
+            }
+            _ => return Err("give exactly one of session, worktree and repo".into()),
         };
         let items: Vec<model::CleanupItem> = cands
             .into_iter()
             .map(|(path, how)| {
+                let own_session = own_session.or_else(|| sole_owner(&snap, &path, repo.is_some()));
                 let v = self.verdict(&snap, &path, own_session);
                 model::CleanupItem {
                     worktree: path,
@@ -1772,6 +1781,40 @@ mod tests {
         });
         let plan: model::CleanupPlan = serde_json::from_value(r.result.unwrap()).unwrap();
         assert!(plan.items[0].removable, "{plan:?}");
+        // C-11: the snapshot says which worktrees landed; the repo plan lists them.
+        let snap = c.snapshot();
+        let landed: Vec<&str> = snap.repos[0]
+            .idle
+            .iter()
+            .filter(|w| w.landed)
+            .map(|w| w.name.as_str())
+            .collect();
+        assert!(landed.contains(&"repo.done"), "{landed:?}");
+        let r = c.call(Call::CleanupPlan {
+            session: None,
+            worktree: None,
+            repo: Some(repo.to_string_lossy().into()),
+        });
+        let plan: model::CleanupPlan = serde_json::from_value(r.result.unwrap()).unwrap();
+        let names: Vec<String> = plan
+            .items
+            .iter()
+            .map(|i| collect::base_name(&i.worktree))
+            .collect();
+        assert!(names.contains(&"repo.done".to_string()), "{plan:?}");
+        assert!(
+            plan.items
+                .iter()
+                .find(|i| i.worktree.ends_with("repo.done"))
+                .unwrap()
+                .removable
+        );
+        let r = c.call(Call::CleanupPlan {
+            session: Some("s1".into()),
+            worktree: None,
+            repo: Some("x".into()),
+        });
+        assert!(r.error.is_some());
         let r = c.call(Call::CleanupRun {
             session: None,
             worktrees: vec![done.to_string_lossy().into()],

@@ -77,18 +77,19 @@ function makeVM(snap: Snapshot, s: Session, section: string | null, o: ListOpts)
   return {
     s, id: s.id, name: cleanTitle(s.title) || (s.state === "untracked" ? "(untracked " + s.harness + ")" : "(untitled)"), branch,
     repo: s.repo, repoArg: repoArgOf(snap, s.repo), own, touched: s.worktrees.filter((w) => w.how !== "own"),
-    section, kind, lane: laneOf(s, kind, own.pr), open: o.foldOver && key in o.foldOver ? !o.foldOver[key]! : !!s.expanded,
+    section, kind, lane: laneOf(s, kind, own.pr, !!own.landed), open: o.foldOver && key in o.foldOver ? !o.foldOver[key]! : !!s.expanded,
   };
 }
 
 /** The attention lane of a session (G-6): input, then what its PR needs, then new / running / ready / quiet. */
-export function laneOf(s: Pick<Session, "state">, kind: Kind, pr: Pr | null | undefined): Lane {
+export function laneOf(s: Pick<Session, "state">, kind: Kind, pr: Pr | null | undefined, landed = false): Lane {
   if (s.state === "input") return "need";
   if (s.state === "untracked") return "untracked";
   if (s.state === "working") return "work";
+  if (landed) return "ready"; // the server says its work is in the target (C-11): waits for cleanup, even parked
   const need = prNeed(pr);
   if (need === "act") return "prneed";
-  if (need === "ready" || need === "landed") return "ready";
+  if (need === "ready") return "ready";
   return kind === "park" ? "park" : kind === "seen" ? "done" : "turn";
 }
 
@@ -292,7 +293,7 @@ export function nextPrTarget(rows: LRow[], cur: number, dir: 1 | -1): number | n
   return order[(at + dir + order.length) % order.length]!;
 }
 
-export const isLandedRow = (r: LRow): boolean => prNeed(rowWorktree(r)?.pr) === "landed";
+export const isLandedRow = (r: LRow): boolean => !!rowWorktree(r)?.landed;
 
 // ---- the overview table ----
 
@@ -311,6 +312,8 @@ export interface OvRow {
   pr: number;
   /** The PR itself, for the filters. */
   prk: Pr | null;
+  /** The server's landed verdict (C-11). */
+  landed: boolean;
   notes: number;
   since: number;
 }
@@ -328,10 +331,10 @@ export function ovRows(data: ListData, now: number, filter: OvFilter, sort: [OvS
   const A: OvRow[] = data.vms.map((vm): OvRow => ({
     k: "s", id: vm.id, vm, state: vm.kind, name: vm.name, repo: vm.repo ?? "", branch: vm.branch, harness: vm.s.harness,
     touched: vm.touched.length, ch: vm.own.changes || vm.touched.some((w) => w.changes) ? 1 : 0,
-    pr: prRank(vm.own.pr), prk: vm.own.pr, notes: vm.own.notes + vm.touched.reduce((n, w) => n + w.notes, 0), since: now - vm.s.since,
+    pr: prRank(vm.own.pr), prk: vm.own.pr, landed: !!vm.own.landed, notes: vm.own.notes + vm.touched.reduce((n, w) => n + w.notes, 0), since: now - vm.s.since,
   })).concat(data.idle.map((i): OvRow => ({
     k: "i", id: i.w.path, w: i.w, state: "idle", name: i.w.name, repo: i.repo, branch: i.w.branch ?? "", harness: i.w.last_harness ?? "",
-    touched: 0, ch: i.w.changes ? 1 : 0, pr: prRank(i.w.pr), prk: i.w.pr, notes: i.w.notes, since: now - (i.w.last_chat ?? now),
+    touched: 0, ch: i.w.changes ? 1 : 0, pr: prRank(i.w.pr), prk: i.w.pr, landed: !!i.w.landed, notes: i.w.notes, since: now - (i.w.last_chat ?? now),
   })));
   const keep = (x: OvRow) => {
     switch (filter) {
@@ -339,7 +342,7 @@ export function ovRows(data: ListData, now: number, filter: OvFilter, sort: [OvS
       case "changes": return !!x.ch;
       case "pr": return !!x.prk;
       case "ci-failing": return x.prk?.ci === "failing";
-      case "landed": return prNeed(x.prk) === "landed";
+      case "landed": return x.landed;
       case "done": return x.state === "done" || x.state === "seen" || x.state === "park";
       default: return x.state === filter;
     }

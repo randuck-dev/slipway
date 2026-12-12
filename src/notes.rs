@@ -21,13 +21,28 @@ fn file(id: &str) -> Result<PathBuf, String> {
     Ok(paths::data_dir().join("notes").join(format!("{id}.json")))
 }
 
-/// Notes of a session; empty when there are none or the file is unreadable (spec R-5).
+/// The canonical form of a worktree path, so a note counts, shows and is
+/// sent whichever way its path was spelled (symlinks, trailing slash).
+pub fn canon_path(p: &str) -> String {
+    crate::collect::canon(p)
+}
+
+/// Notes of a session; empty when there are none or the file is unreadable
+/// (spec R-5). Worktree paths come back canonical, so every reader matches
+/// them to worktrees the same way (REVIEW-productivity bug 7).
 pub fn load(id: &str) -> Vec<Note> {
-    file(id)
+    let notes: Vec<Note> = file(id)
         .ok()
         .and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    notes
+        .into_iter()
+        .map(|n| Note {
+            worktree: canon_path(&n.worktree),
+            ..n
+        })
+        .collect()
 }
 
 /// Writes through a temp file so a reader never sees half a file.
@@ -48,7 +63,8 @@ fn save(path: &Path, notes: &[Note]) -> Result<(), String> {
 }
 
 /// Appends a note (spec R-4, R-5).
-pub fn add(id: &str, note: Note) -> Result<(), String> {
+pub fn add(id: &str, mut note: Note) -> Result<(), String> {
+    note.worktree = canon_path(&note.worktree);
     let path = file(id)?;
     let mut notes = load(id);
     notes.push(note);
@@ -80,10 +96,11 @@ fn label(worktree: &str) -> &str {
 /// The message `s` sends (spec R-6): per worktree (in order of first note) a
 /// "## folder" heading and "- file:line: text" lines; None without notes.
 pub fn message(notes: &[Note], only_worktree: Option<&str>) -> Option<String> {
-    let mut groups: Vec<(&str, Vec<String>)> = Vec::new();
+    let mut groups: Vec<(String, Vec<String>)> = Vec::new();
+    let only = only_worktree.map(canon_path);
     for n in notes
         .iter()
-        .filter(|n| only_worktree.is_none_or(|w| n.worktree == w))
+        .filter(|n| only.as_deref().is_none_or(|w| canon_path(&n.worktree) == w))
     {
         let place = if n.end > n.start {
             format!("{}-{}", n.start, n.end)
@@ -91,9 +108,10 @@ pub fn message(notes: &[Note], only_worktree: Option<&str>) -> Option<String> {
             n.start.to_string()
         };
         let item = format!("- {}:{place}: {}", n.file, n.text);
-        match groups.iter_mut().find(|(w, _)| *w == n.worktree) {
+        let wt = canon_path(&n.worktree);
+        match groups.iter_mut().find(|(w, _)| *w == wt) {
             Some((_, items)) => items.push(item),
-            None => groups.push((&n.worktree, vec![item])),
+            None => groups.push((wt, vec![item])),
         }
     }
     if groups.is_empty() {
@@ -153,6 +171,25 @@ mod tests {
         assert_eq!(message(&n, Some("/w/b")).unwrap(), "## b\n- y:2: t");
         assert!(message(&n, Some("/w/c")).is_none());
         assert!(message(&[], None).is_none());
+    }
+
+    #[test]
+    fn noncanonical_paths_agree_everywhere() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("real");
+        std::fs::create_dir_all(&real).unwrap();
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let canon = canon_path(real.to_str().unwrap());
+        let spelled = format!("{}/", link.display());
+        assert_eq!(canon_path(&spelled), canon);
+        // A note written with a non-canonical path is matched and grouped with canonical ones.
+        let n = [note(&spelled, "x", 1, 1), note(&canon, "y", 2, 2)];
+        assert_eq!(
+            message(&n, Some(&canon)).unwrap(),
+            "## real\n- x:1: t\n- y:2: t"
+        );
+        assert_eq!(message(&n, Some(&spelled)), message(&n, Some(&canon)));
     }
 
     #[test]

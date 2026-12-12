@@ -23,6 +23,8 @@ export interface Worktree {
   notes: number;
   last_chat: number | null;
   last_harness: string | null;
+  /** Its work is in the target (C-11): PR merged with all its commits, or branch contained in the target. */
+  landed?: boolean;
   /** Lines added and removed against its review base; null until the server has them. */
   added?: number | null;
   removed?: number | null;
@@ -181,7 +183,7 @@ export type Call =
   | { method: "notes"; params: { owner: string } }
   | { method: "notes_message"; params: { owner: string; worktree: string | null } }
   | { method: "send_notes"; params: { session: string; force: boolean } }
-  | { method: "cleanup_plan"; params: { session: string | null; worktree: string | null } }
+  | { method: "cleanup_plan"; params: { session: string | null; worktree: string | null; repo?: string | null } }
   | { method: "cleanup_run"; params: { session: string | null; worktrees: string[]; close_session: boolean } }
   | { method: "section_new"; params: { name: string } }
   | { method: "section_rename"; params: { from: string; to: string } }

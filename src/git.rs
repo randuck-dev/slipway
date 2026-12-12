@@ -452,16 +452,16 @@ fn all_in_pr(r: &Runner, dir: &Path, head_oid: Option<&str>) -> Result<(), &'sta
     }
 }
 
-/// Whether a worktree can go (C-2, CL-9). Conservative: anything unclear
-/// keeps it. `other_live_sessions_in_it`: another live session runs in it.
-pub fn cleanup_check(
+/// The checks every cleanup shares: a linked worktree on a branch (C-2).
+/// None when it is one; else the reason it is not. `other_live_sessions_in_it`
+/// is only asked for by removability, not by landing (C-11).
+fn linked_branch_check(
     r: &Runner,
     worktree: &Path,
-    pr: Option<&PrInfo>,
     other_live_sessions_in_it: bool,
-) -> Verdict {
+) -> Option<Verdict> {
     if !worktree.is_dir() {
-        return keep("no longer exists");
+        return Some(keep("no longer exists"));
     }
     let git_dir = git_out(r, worktree, &["rev-parse", "--absolute-git-dir"]);
     let common = git_out(
@@ -470,46 +470,116 @@ pub fn cleanup_check(
         &["rev-parse", "--path-format=absolute", "--git-common-dir"],
     );
     let (Ok(Some(git_dir)), Ok(Some(common))) = (git_dir, common) else {
-        return keep("not a git repository");
+        return Some(keep("not a git repository"));
     };
     if git_dir == common {
-        return keep("main checkout, not a worktree");
+        return Some(keep("main checkout, not a worktree"));
     }
     if other_live_sessions_in_it {
-        return keep("another session is running in it");
+        return Some(keep("another session is running in it"));
     }
     let branch = git_out(r, worktree, &["symbolic-ref", "--short", "-q", "HEAD"]);
     if !matches!(branch, Ok(Some(b)) if !b.is_empty()) {
-        return keep("detached HEAD");
+        return Some(keep("detached HEAD"));
     }
-    match git_out(r, worktree, &["status", "--porcelain"]) {
-        Ok(Some(s)) if s.is_empty() => {}
-        Ok(Some(_)) => return keep("uncommitted or untracked changes"),
-        _ => return keep("can't read its status"),
-    }
+    None
+}
+
+/// Whether the work is in the target: its PR merged with all its commits, or
+/// its branch contained in the target; else why not (C-2, C-11).
+fn landed_reason(r: &Runner, worktree: &Path, pr: Option<&PrInfo>) -> Result<String, String> {
     let state = pr.map(|p| p.state.to_ascii_uppercase());
     let mut not_in_pr = None;
     if let (Some(pr), Some("MERGED")) = (pr, state.as_deref()) {
         match all_in_pr(r, worktree, pr.head_oid.as_deref()) {
-            Ok(()) => return remove_ok("PR merged"),
+            Ok(()) => return Ok("PR merged".into()),
             Err(why) => not_in_pr = Some(format!("PR merged, but {why}")),
         }
     }
     if state.as_deref() == Some("OPEN") {
-        return keep("PR still open");
+        return Err("PR still open".into());
     }
     let Some(target) = target_branch(r, worktree) else {
-        return keep(not_in_pr.unwrap_or_else(|| "no target branch to compare with".into()));
+        return Err(not_in_pr.unwrap_or_else(|| "no target branch to compare with".into()));
     };
     if git_ok(
         r,
         worktree,
         &["merge-base", "--is-ancestor", "HEAD", &target],
     ) {
-        remove_ok(format!("merged into {target}"))
+        Ok(format!("merged into {target}"))
     } else {
-        keep(not_in_pr.unwrap_or_else(|| format!("has commits not in {target}")))
+        Err(not_in_pr.unwrap_or_else(|| format!("has commits not in {target}")))
     }
+}
+
+/// Whether a worktree's work has landed (C-11): a linked worktree on a
+/// branch whose PR is merged with all its commits, or which the target
+/// contains. Says nothing about whether it can be removed (see
+/// `cleanup_check`): dirty or in use still counts as landed.
+pub fn landed_check(r: &Runner, worktree: &Path, pr: Option<&PrInfo>) -> Verdict {
+    if let Some(v) = linked_branch_check(r, worktree, false) {
+        return v;
+    }
+    match landed_reason(r, worktree, pr) {
+        Ok(why) => remove_ok(why),
+        Err(why) => keep(why),
+    }
+}
+
+/// Whether a worktree can go (C-2, CL-9). Conservative: anything unclear
+/// keeps it. `other_live_sessions_in_it`: another live session runs in it.
+pub fn cleanup_check(
+    r: &Runner,
+    worktree: &Path,
+    pr: Option<&PrInfo>,
+    other_live_sessions_in_it: bool,
+) -> Verdict {
+    if let Some(v) = linked_branch_check(r, worktree, other_live_sessions_in_it) {
+        return v;
+    }
+    match git_out(r, worktree, &["status", "--porcelain"]) {
+        Ok(Some(s)) if s.is_empty() => {}
+        Ok(Some(_)) => return keep("uncommitted or untracked changes"),
+        _ => return keep("can't read its status"),
+    }
+    match landed_reason(r, worktree, pr) {
+        Ok(why) => remove_ok(why),
+        Err(why) => keep(why),
+    }
+}
+
+/// A PR kind as the cleanup check wants it (C-2).
+pub fn pr_state(kind: &str) -> &'static str {
+    match kind {
+        "merged" => "MERGED",
+        "closed" => "CLOSED",
+        _ => "OPEN",
+    }
+}
+
+/// The head commit of the branch's merged PR, asked of `gh` (C-2, CL-9).
+pub fn merged_head(r: &Runner, repo: &str, branch: &str) -> Option<String> {
+    let args = [
+        "gh",
+        "pr",
+        "list",
+        "-R",
+        repo,
+        "--head",
+        branch,
+        "--state",
+        "merged",
+        "--limit",
+        "1",
+        "--json",
+        "headRefOid",
+        "-q",
+        ".[0].headRefOid",
+    ];
+    let o = r.run(&args, RunOpts::default()).ok()?;
+    let oid = o.stdout.trim().to_string();
+    (o.ok() && !oid.is_empty()).then_some(oid)
 }
 
 /// Removes a worktree, then its local branch (C-3). Never forced: git
@@ -868,6 +938,33 @@ mod tests {
         );
         g(&wt, &["checkout", "-q", "--detach"]);
         assert!(verdict(&wt, None, false).reason.contains("detached"));
+    }
+
+    #[test]
+    fn landed_ignores_dirt_and_sessions_but_not_prs() {
+        let (_t, p) = repo();
+        let wt = add_worktree(&p, "feat");
+        let r = Runner::new();
+        assert!(landed_check(&r, &wt, None).removable);
+        // Removability is a separate thing (C-11): dirt keeps it, landing stays.
+        fs::write(wt.join("u"), "x").unwrap();
+        assert!(landed_check(&r, &wt, None).removable);
+        assert!(!cleanup_check(&r, &wt, None, false).removable);
+        let open = PrInfo {
+            state: "OPEN".into(),
+            head_oid: None,
+        };
+        assert!(!landed_check(&r, &wt, Some(&open)).removable);
+        assert!(!landed_check(&r, &p, None).removable, "main checkout");
+        fs::remove_file(wt.join("u")).unwrap();
+        commit(&wt, "b", "b");
+        assert!(!landed_check(&r, &wt, None).removable);
+        let head = g(&wt, &["rev-parse", "HEAD"]);
+        let merged = PrInfo {
+            state: "MERGED".into(),
+            head_oid: Some(head),
+        };
+        assert!(landed_check(&r, &wt, Some(&merged)).removable);
     }
 
     #[test]

@@ -289,11 +289,88 @@ struct Change {
     value: bool,
     /// Lines added/removed against the review base; None while unknown (G-7).
     stat: Option<git::DiffStat>,
+    /// Whether its work has landed (C-11), with what it was computed from.
+    landed: Landed,
 }
 
-/// What to check for one worktree: its path, current change key, and the
-/// earlier result (reused while the key and age allow it).
-type Check = (String, Option<String>, Option<Change>);
+/// The branch's PR as far as the landed check needs it (C-11).
+#[derive(Debug, Clone, Default)]
+struct PrOf {
+    repo: Option<String>,
+    branch: Option<String>,
+    kind: Option<String>,
+}
+
+/// A worktree's landed verdict (C-11), cached by change key and PR kind, so
+/// it is recomputed when the worktree or its PR moves, else every minute (P-1).
+#[derive(Debug, Clone)]
+struct Landed {
+    value: bool,
+    key: Option<String>,
+    pr_kind: Option<String>,
+    at: Instant,
+    /// Head commit of the merged PR, asked of `gh` once per PR.
+    head_oid: Option<String>,
+}
+
+/// The landed verdict of one worktree, reusing `prior` while its inputs and
+/// age allow it (C-11, P-1).
+fn landed_of(
+    runner: &Runner,
+    path: &str,
+    key: &Option<String>,
+    pr: &PrOf,
+    prior: Option<&Landed>,
+) -> Landed {
+    let same_pr = |p: &Landed| p.pr_kind == pr.kind;
+    if let Some(p) = prior
+        && p.key == *key
+        && same_pr(p)
+        && p.at.elapsed() < IDLE_RECHECK
+    {
+        return p.clone();
+    }
+    let head_oid = match (pr.kind.as_deref(), prior) {
+        (Some("merged"), Some(p)) if same_pr(p) && p.head_oid.is_some() => p.head_oid.clone(),
+        (Some("merged"), _) => pr
+            .repo
+            .as_deref()
+            .zip(pr.branch.as_deref())
+            .and_then(|(repo, branch)| git::merged_head(runner, repo, branch)),
+        _ => None,
+    };
+    let info = pr.kind.as_deref().map(|k| git::PrInfo {
+        state: git::pr_state(k).to_string(),
+        head_oid: head_oid.clone(),
+    });
+    // `removable` of a landed check means "landed" (C-11).
+    let value = git::landed_check(runner, Path::new(path), info.as_ref()).removable;
+    Landed {
+        value,
+        key: key.clone(),
+        pr_kind: pr.kind.clone(),
+        at: Instant::now(),
+        head_oid,
+    }
+}
+
+/// What to check for one worktree: its path, current change key, the earlier
+/// result (reused while the key and age allow it) and its PR.
+struct Check {
+    path: String,
+    key: Option<String>,
+    prior: Option<Change>,
+    pr: PrOf,
+}
+
+/// The outcome of a `Check`.
+struct Checked {
+    path: String,
+    key: Option<String>,
+    value: bool,
+    stat: Option<git::DiffStat>,
+    landed: Landed,
+}
 
 /// A conversation with the worktree and repo it belongs to.
 #[derive(Debug, Clone, PartialEq)]
@@ -569,39 +646,60 @@ impl Collector {
         self.idle_candidates = !idle.is_empty();
         let mut todo: Vec<Check> = Vec::new();
         for p in &live {
-            todo.push((
-                p.clone(),
-                git::change_key(Path::new(p)),
-                self.changes.get(p).cloned(),
-            ));
+            todo.push(self.check_of(p));
         }
         for p in &idle {
-            let key = git::change_key(Path::new(p));
-            let fresh = self
-                .changes
-                .get(p)
-                .is_some_and(|c| c.key == key && c.at.elapsed() < IDLE_RECHECK);
+            let c = self.check_of(p);
+            let fresh = self.changes.get(p).is_some_and(|old| {
+                old.key == c.key
+                    && old.at.elapsed() < IDLE_RECHECK
+                    && old.landed.pr_kind == c.pr.kind
+            });
             if force || !fresh {
-                todo.push((p.clone(), key, self.changes.get(p).cloned()));
+                todo.push(c);
             }
         }
-        for (path, key, value, stat) in self.check_changes(todo) {
-            let before = self.changes.get(&path).map(|c| (c.value, c.stat));
-            changed |= before != Some((value, stat)) && (before.is_some() || value);
-            let at = Instant::now();
+        for c in self.check_changes(todo) {
+            let before = self
+                .changes
+                .get(&c.path)
+                .map(|o| (o.value, o.stat, o.landed.value));
+            let now = (c.value, c.stat, c.landed.value);
+            changed |= before != Some(now) && (before.is_some() || c.value || c.landed.value);
             self.changes.insert(
-                path,
+                c.path,
                 Change {
-                    key,
-                    at,
-                    value,
-                    stat,
+                    key: c.key,
+                    at: Instant::now(),
+                    value: c.value,
+                    stat: c.stat,
+                    landed: c.landed,
                 },
             );
         }
         let keep: BTreeSet<&String> = live.iter().chain(idle.iter()).collect();
         self.changes.retain(|p, _| keep.contains(p));
         changed
+    }
+
+    /// What to check for `path`: its change key, earlier result and PR.
+    fn check_of(&self, path: &str) -> Check {
+        let root = repo_root_of(Path::new(path)).map(|r| canon(&r.to_string_lossy()));
+        let branch = self.branch_in(root.as_deref(), path);
+        let kind = self
+            .pr_for(root.as_deref(), branch.as_deref())
+            .map(|p| p.kind);
+        let repo = root
+            .as_deref()
+            .and_then(|r| self.github.get(r))
+            .cloned()
+            .flatten();
+        Check {
+            path: path.to_string(),
+            key: git::change_key(Path::new(path)),
+            prior: self.changes.get(path).cloned(),
+            pr: PrOf { repo, branch, kind },
+        }
     }
 
     /// `git worktree list` per repo and its GitHub name, once (PR-4).
@@ -639,24 +737,35 @@ impl Collector {
     /// them), and the diffstat of those with changes (G-7). The stat is
     /// recomputed only when the change key moved or the last one is older
     /// than the idle re-check, so untouched worktrees cost no extra git.
-    fn check_changes(
-        &self,
-        todo: Vec<Check>,
-    ) -> Vec<(String, Option<String>, bool, Option<git::DiffStat>)> {
+    fn check_changes(&self, todo: Vec<Check>) -> Vec<Checked> {
         let runner = self.ctx.runner.clone();
         std::thread::scope(|s| {
             let hs: Vec<_> = todo
                 .into_iter()
-                .map(|(p, key, prior)| {
+                .map(|c| {
                     let runner = runner.clone();
                     s.spawn(move || {
-                        let v = git::has_changes(&runner, Path::new(&p));
-                        let stat = if v {
-                            stat_for(&runner, &p, &key, prior)
+                        let Check {
+                            path,
+                            key,
+                            prior,
+                            pr,
+                        } = c;
+                        let landed =
+                            landed_of(&runner, &path, &key, &pr, prior.as_ref().map(|p| &p.landed));
+                        let value = git::has_changes(&runner, Path::new(&path));
+                        let stat = if value {
+                            stat_for(&runner, &path, &key, prior)
                         } else {
                             None
                         };
-                        (p, key, v, stat)
+                        Checked {
+                            path,
+                            key,
+                            value,
+                            stat,
+                            landed,
+                        }
                     })
                 })
                 .collect();
@@ -954,7 +1063,7 @@ impl Collector {
             notes: notes.count(owner, Some(path)),
             last_chat: None,
             last_harness: None,
-            landed: false,
+            landed: self.changes.get(path).is_some_and(|c| c.landed.value),
             added: stat.map(|s| s.added),
             removed: stat.map(|s| s.removed),
         }

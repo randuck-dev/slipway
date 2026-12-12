@@ -59,7 +59,7 @@ def("next_input", "] q", "next session that needs you", "jump"); def("prev_input
 def("next_done", "] d", "next session whose turn it is (finished, not looked at yet)", "jump"); def("prev_done", "[ d", "previous session whose turn it is", "jump");
 def("next_pr", "] p", "next PR that needs action (CI failing / changes requested, then approved and green)", "jump");
 def("prev_pr", "[ p", "previous PR that needs action", "jump");
-def("next_landed", "] l", "next landed worktree (PR merged: can be cleaned up)", "jump"); def("prev_landed", "[ l", "previous landed worktree", "jump");
+def("next_landed", "] l", "next landed worktree (work is in the target: can be cleaned up)", "jump"); def("prev_landed", "[ l", "previous landed worktree", "jump");
 def("mark", "m {a-z}", "mark session", "marks", { z: ["list", "term", "insp"], rep: true });
 def("goto_mark", "' {a-z}", "jump to marked session", "marks"); def("jump_back", "' '", "jump back", "marks");
 def("tab_next", "g t", "next tab ({n}gt: tab n)", "tabs"); def("tab_prev", "g T", "previous tab", "tabs");

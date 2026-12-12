@@ -166,7 +166,7 @@ function laneSnapshot(): Snapshot {
   return {
     generated: NOW, default_harness: "claude", installed: ["claude"], sections: [],
     repos: [{
-      name: "app", root: "/r/app", folded: false, untracked: [], idle: [wt("idle.landed", { pr: pr("merged", "passing", 9) }), wt("idle.plain")],
+      name: "app", root: "/r/app", folded: false, untracked: [], idle: [wt("idle.landed", { pr: pr("merged", "passing", 9), landed: true }), wt("idle.plain")],
       sessions: [
         session("in", "Asks", "input"),
         session("fail", "Failing CI", "done", NOW - 10, { worktrees: own("fail", pr("in_review", "failing", 11)) }),
@@ -175,7 +175,7 @@ function laneSnapshot(): Snapshot {
         session("looked", "Looked at", "done", NOW - 30),
         session("work", "Busy", "working"),
         session("ok", "Green", "done", NOW - 40, { worktrees: own("ok", pr("approved", "passing", 13)) }),
-        session("merged", "Merged one", "done", NOW - 50, { worktrees: own("merged", pr("merged", "passing", 14)) }),
+        session("merged", "Merged one", "done", NOW - 50, { worktrees: [wt("app.merged", { pr: pr("merged", "passing", 14), landed: true })] }),
         session("old", "Old", "done", NOW - 200000),
       ],
     }],
@@ -208,7 +208,9 @@ describe("attention lanes with PR facts", () => {
     expect(laneOf({ state: "input" }, "input", pr("changes_requested"))).toBe("need");
     expect(laneOf({ state: "done" }, "done", pr("approved", "pending"))).toBe("turn"); // approved but CI still running: not ready yet
     expect(laneOf({ state: "done" }, "done", pr("approved", "none"))).toBe("ready");
-    expect(laneOf({ state: "done" }, "park", pr("merged"))).toBe("ready"); // landed work waits for cleanup, even parked
+    expect(laneOf({ state: "done" }, "park", pr("merged"), true)).toBe("ready"); // landed work waits for cleanup, even parked
+    expect(laneOf({ state: "done" }, "done", pr("merged"))).toBe("turn"); // merged PR but not landed (commits not in it): no cleanup
+    expect(laneOf({ state: "done" }, "done", null, true)).toBe("ready"); // merged without a PR counts too
   });
   test("the counts agree with the groups: your turn does not count parked or seen sessions", () => {
     const d = buildList(laneSnapshot(), seenOpts());
@@ -247,7 +249,7 @@ describe("]p and ]l targets", () => {
     const { rows: r } = buildList(snapshot(), opts());
     expect(nextPrTarget(r, 0, 1)).toBeNull();
   });
-  test("landed rows: sessions and idle worktrees whose PR is merged", () => {
+  test("landed rows: sessions and idle worktrees the server says have landed", () => {
     const r = rows().filter(isLandedRow).map((x) => x.k);
     expect(r).toEqual(["session:merged"]);
     const open = buildList(laneSnapshot(), { ...seenOpts(), gfold: { "g:idle": false } }).rows.filter(isLandedRow).map((x) => x.k);

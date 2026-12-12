@@ -23,7 +23,7 @@ export const FILTERS = ["all", "input", "done", "working", "idle", "changes", "p
 export const CMDS: CmdMeta[] = [
   { name: "new", d: "new worktree + session: :new <branch> [repo] [harness]", args: (c, i) => (i === 0 ? [{ v: "<branch>" }] : i === 1 ? c.repos.map((v) => ({ v })) : i === 2 ? c.harnesses.map((v) => ({ v })) : []) },
   { name: "review", d: "review the worktree under the cursor" },
-  { name: "clean", d: "clean up the worktree under the cursor; :clean landed lists every landed one", args: (_c, i) => (i === 0 ? [{ v: "landed", d: "all worktrees whose PR is merged" }] : []) },
+  { name: "clean", d: "clean up the worktree under the cursor; :clean landed lists every landed one", args: (_c, i) => (i === 0 ? [{ v: "landed", d: "all worktrees whose work has landed" }] : []) },
   { name: "send", d: "send review notes to the session" },
   { name: "pr", d: "open the pull request" },
   { name: "copynotes", d: "copy the worktree's notes" },

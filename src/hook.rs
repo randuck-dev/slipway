@@ -1,7 +1,14 @@
 //! `atlas hook claude` (spec F-11, F-12): Claude Code hook JSON → report.
 use crate::facts::{Report, apply_report};
+use crate::history::clean;
 use serde_json::Value;
+use std::collections::HashSet;
+use std::io::{Read, Seek, SeekFrom};
 use std::process::Command;
+
+/// Tail sizes tried when looking for the pending tool call (F-14): the
+/// common case is in the first, a huge Write input may need the second.
+const TAIL_SIZES: [u64; 2] = [64 * 1024, 2 * 1024 * 1024];
 
 fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(Value::as_str).unwrap_or("")
@@ -14,10 +21,96 @@ fn event_state(v: &Value) -> Option<(&'static str, String)> {
         "UserPromptSubmit" | "PostToolUse" => ("working", String::new()),
         "SessionEnd" => ("ended", String::new()),
         "Notification" if text(v, "notification_type") != "idle_prompt" => {
-            ("input", text(v, "message").to_owned())
+            let message = text(v, "message");
+            let detail = if asks_permission(v) {
+                permission_detail(message, text(v, "transcript_path"))
+            } else {
+                message.to_owned()
+            };
+            ("input", detail)
         }
         _ => return None,
     })
+}
+
+/// Whether a Notification asks for permission (F-14).
+fn asks_permission(v: &Value) -> bool {
+    text(v, "notification_type") == "permission_prompt" || text(v, "message").contains("permission")
+}
+
+/// The last `n` bytes of a file as text (from the first full line when cut).
+fn tail(path: &str, n: u64) -> Option<(String, bool)> {
+    let mut f = std::fs::File::open(path).ok()?;
+    let len = f.metadata().ok()?.len();
+    let start = len.saturating_sub(n);
+    f.seek(SeekFrom::Start(start)).ok()?;
+    let mut buf = Vec::new();
+    f.read_to_end(&mut buf).ok()?;
+    let text = String::from_utf8_lossy(&buf).into_owned();
+    Some((text, start == 0))
+}
+
+/// What a tool call is about: a command, a path, else the tool's name (F-14).
+fn tool_subject(name: &str, input: &Value) -> String {
+    let field = |k: &str| text(input, k);
+    let subject = match name {
+        "Bash" => field("command"),
+        "Edit" | "Write" | "MultiEdit" => field("file_path"),
+        "NotebookEdit" => field("notebook_path"),
+        _ => "",
+    };
+    if subject.is_empty() {
+        name.to_owned()
+    } else {
+        subject.to_owned()
+    }
+}
+
+/// The last tool call of a transcript tail that has no result yet (F-14).
+fn pending_in(body: &str, complete: bool) -> Option<String> {
+    let mut lines: Vec<&str> = body.lines().collect();
+    if !complete && !lines.is_empty() {
+        lines.remove(0); // cut mid-line
+    }
+    let mut resolved: HashSet<String> = HashSet::new();
+    for line in lines.iter().rev() {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        let Some(items) = v.pointer("/message/content").and_then(Value::as_array) else {
+            continue;
+        };
+        for item in items.iter().rev() {
+            let id = text(item, "id");
+            match text(item, "type") {
+                "tool_result" => {
+                    resolved.insert(text(item, "tool_use_id").to_owned());
+                }
+                "tool_use" if !resolved.contains(id) => {
+                    let input = item.get("input").unwrap_or(&Value::Null);
+                    return Some(tool_subject(text(item, "name"), input));
+                }
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
+/// The pending tool call at the end of the transcript, read from its tail (F-14).
+pub fn pending_tool(transcript: &str) -> Option<String> {
+    TAIL_SIZES.iter().find_map(|n| {
+        let (body, complete) = tail(transcript, *n)?;
+        pending_in(&body, complete)
+    })
+}
+
+/// A permission request's detail: the message, then what it is about (F-14).
+fn permission_detail(message: &str, transcript: &str) -> String {
+    match pending_tool(transcript) {
+        Some(what) => format!("{}: {}", clean(message), clean(&what)),
+        None => message.to_owned(),
+    }
 }
 
 /// The tool's edited file and shell command, for PostToolUse (spec F-11).
@@ -178,6 +271,82 @@ mod tests {
         assert_eq!(state(n), Some(("input".into(), "m".into())));
         let idle = r#"{"hook_event_name":"Notification","notification_type":"idle_prompt","session_id":"s"}"#;
         assert_eq!(state(idle), None);
+    }
+
+    fn fixture(lines: &[&str]) -> (tempfile::TempDir, String) {
+        let t = tempfile::tempdir().unwrap();
+        let f = t.path().join("t.jsonl");
+        std::fs::write(&f, lines.join("\n") + "\n").unwrap();
+        let p = f.to_str().unwrap().to_owned();
+        (t, p)
+    }
+
+    const USE_BASH: &str = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"ok"},{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"cargo test\n--all"}}]}}"#;
+    const USE_EDIT: &str = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Edit","input":{"file_path":"/home/dev/ledger/src/a.rs"}}]}}"#;
+    const RESULT_1: &str = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"done"}]}}"#;
+
+    #[test]
+    fn pending_tool_is_the_unanswered_call() {
+        let (_t, p) = fixture(&[USE_EDIT, RESULT_1, USE_BASH]);
+        assert_eq!(pending_tool(&p).as_deref(), Some("cargo test\n--all"));
+        // Answered calls are not pending; the earlier unanswered one is.
+        let (_t, p) = fixture(&[USE_EDIT, USE_BASH, RESULT_1]);
+        assert_eq!(pending_tool(&p).as_deref(), Some("cargo test\n--all"));
+        let (_t, p) = fixture(&[USE_EDIT]);
+        assert_eq!(
+            pending_tool(&p).as_deref(),
+            Some("/home/dev/ledger/src/a.rs")
+        );
+        let (_t, p) = fixture(&[USE_EDIT, RESULT_1]);
+        assert_eq!(pending_tool(&p), None);
+        assert_eq!(pending_tool("/nonexistent"), None);
+    }
+
+    #[test]
+    fn other_tools_give_their_name() {
+        let other = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t9","name":"WebFetch","input":{"url":"https://example.com"}}]}}"#;
+        let (_t, p) = fixture(&[other]);
+        assert_eq!(pending_tool(&p).as_deref(), Some("WebFetch"));
+    }
+
+    #[test]
+    fn pending_tool_reads_only_the_tail() {
+        let filler = format!(
+            r#"{{"type":"user","message":{{"content":"{}"}}}}"#,
+            "x".repeat(200)
+        );
+        let mut lines = vec![USE_EDIT.to_owned()];
+        lines.extend(std::iter::repeat_n(filler, 600)); // > 64 KiB after the call
+        let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
+        let (_t, p) = fixture(&refs);
+        // Beyond the first window, the second finds it.
+        assert_eq!(
+            pending_tool(&p).as_deref(),
+            Some("/home/dev/ledger/src/a.rs")
+        );
+    }
+
+    #[test]
+    fn permission_requests_get_what_they_are_about() {
+        let (_t, p) = fixture(&[USE_BASH]);
+        let ev = |msg: &str, extra: &str| {
+            let j = serde_json::json!({"hook_event_name":"Notification","session_id":"s","message":msg,"transcript_path":p});
+            let mut j = j;
+            if !extra.is_empty() {
+                j["notification_type"] = extra.into();
+            }
+            to_report(&j.to_string()).unwrap().unwrap().detail.unwrap()
+        };
+        assert_eq!(
+            ev("Claude needs your permission to use Bash", ""),
+            "Claude needs your permission to use Bash: cargo test --all"
+        );
+        assert!(ev("anything", "permission_prompt").ends_with(": cargo test --all"));
+        // Other notifications stay as they are.
+        assert_eq!(
+            ev("Claude is waiting for your input", ""),
+            "Claude is waiting for your input"
+        );
     }
 
     #[test]

@@ -1,7 +1,7 @@
 // The state of the window and everything that changes it: connection, snapshot, cursor, modes, overlays and the actions
 // behind every key of the key map. Components only read it (useSyncExternalStore) and call its methods.
 import { editKey, FILTERS, parseLine, SORTS, startCmdState, type CmdCtx, type CmdState, type Prefix } from "./cmdline";
-import { cleanTitle, dur, isPermissionPrompt, KIND_WORD, PR_SHORT, prNeed, summarize } from "./format";
+import { cleanTitle, dur, isPermissionPrompt, KIND_WORD, PR_SHORT, summarize } from "./format";
 import { fuzzyScore } from "./fuzzy";
 import { loadSeen, saveSeen, SEEN_AFTER_MS, seenKey, type SeenMap } from "./seen";
 import { notifyOs, setBadge } from "./notify";
@@ -716,7 +716,7 @@ export class Controller {
     const w = rowWorktree(r)!;
     this.say((dir > 0 ? "]" : "[") + " PR #" + w.pr!.number + " " + (PR_SHORT[w.pr!.kind] ?? w.pr!.kind) + (w.pr!.ci === "failing" ? ", CI failing" : "") + ": " + w.name);
   }
-  /** ]l / [l: the next landed worktree (its PR is merged). */
+  /** ]l / [l: the next landed worktree (the server's verdict, C-11). */
   nextLanded(dir: 1 | -1) {
     const rows = this.rows();
     const i = nextIndex(rows.length, this.curIdx(), dir, (j) => isLandedRow(rows[j]!));
@@ -1074,36 +1074,34 @@ export class Controller {
     st.mode = "CLEAN";
     this.emit();
   }
-  /** :clean landed — every worktree whose PR is merged, in one list. One cleanup_plan per candidate (client side; a bulk request on the server would be one call). */
+  /** :clean landed: every worktree the server says has landed (C-11), in one list. One repo plan per repo with a landed worktree. */
   async cleanLanded() {
     const st = this.st;
     const d = this.data();
-    const cands = new Map<string, { session: string | null; worktree: string | null }>();
-    for (const v of d.vms) if (prNeed(v.own.pr) === "landed" && !v.id.startsWith("pane:")) cands.set("session:" + v.id, { session: v.id, worktree: null });
-    for (const i of d.idle) if (prNeed(i.w.pr) === "landed") cands.set("idle:" + i.w.path, { session: null, worktree: i.w.path });
-    if (!cands.size) return this.say("nothing has landed", "err");
-    this.say("planning the clean-up of " + cands.size + " landed worktrees …");
-    const list = [...cands.values()];
-    const plans: ({ c: (typeof list)[number]; plan: CleanupPlan } | null)[] = new Array(list.length).fill(null);
-    let next = 0;
-    const work = async () => {
-      while (next < list.length) {
-        const i = next++;
-        const plan = await this.call<CleanupPlan>({ method: "cleanup_plan", params: list[i]! });
-        if (plan && plan.items.length) plans[i] = { c: list[i]!, plan }; // non-removable ones stay, with their reasons
-      }
-    };
-    await Promise.all([work(), work(), work(), work()]);
+    // landed worktrees by repo root, and the session that owns each (so it is closed first)
+    const byRepo = new Map<string, Set<string>>();
+    const ownerOf = new Map<string, { session: string; canClose: boolean }>();
+    const add = (root: string | null, path: string) => { if (root) (byRepo.get(root) ?? byRepo.set(root, new Set()).get(root)!).add(path); };
+    for (const v of d.vms) {
+      if (!v.own.landed || v.id.startsWith("pane:")) continue;
+      add(v.repoArg, v.own.path);
+      ownerOf.set(v.own.path, { session: v.id, canClose: !!v.s.pane || !!v.s.background });
+    }
+    for (const i of d.idle) if (i.w.landed) add(i.repoArg, i.w.path);
+    if (!byRepo.size) return this.say("nothing has landed", "err");
+    this.say("planning the clean-up of " + byRepo.size + (byRepo.size === 1 ? " repo" : " repos") + " …");
+    const roots = [...byRepo.keys()];
+    const plans = await Promise.all(roots.map((repo) => this.call<CleanupPlan>({ method: "cleanup_plan", params: { session: null, worktree: null, repo } })));
     const items: CleanupPlan["items"] = [];
     const owners: CleanOwner[] = [];
     const have = new Set<string>();
-    for (const p of plans) {
-      if (!p) continue;
-      for (const it of p.plan.items) {
+    for (const plan of plans) {
+      for (const it of plan?.items ?? []) { // non-removable ones stay, with their reasons
         if (have.has(it.worktree)) continue;
         have.add(it.worktree);
         items.push(it);
-        owners.push({ session: p.c.session, canClose: p.plan.can_close_session });
+        const o = ownerOf.get(it.worktree);
+        owners.push({ session: o?.session ?? null, canClose: !!o?.canClose });
       }
     }
     if (!items.length) return this.say("nothing to clean up");
