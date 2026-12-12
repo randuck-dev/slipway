@@ -1,0 +1,106 @@
+# Builds atlas and its desktop app on every push to main (and by hand), and
+# keeps the results as downloadable artifacts on the run's page.
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: fmt, clippy, tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: tmux and a git identity for the tests
+        run: |
+          sudo apt-get update && sudo apt-get install -y tmux
+          git config --global user.name ci
+          git config --global user.email ci@example.invalid
+          git config --global init.defaultBranch main
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+      - uses: oven-sh/setup-bun@v2
+      - name: GUI tests and build
+        working-directory: gui
+        run: |
+          bun install --frozen-lockfile
+          bun test src
+          bun run build
+
+  cli:
+    name: atlas (${{ matrix.target }})
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-14, target: aarch64-apple-darwin }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp target/${{ matrix.target }}/release/atlas dist/
+          cp LICENSE dist/
+          tar -C dist -czf atlas-${{ matrix.target }}.tar.gz atlas LICENSE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: atlas-${{ matrix.target }}
+          path: atlas-${{ matrix.target }}.tar.gz
+          retention-days: 30
+
+  app:
+    name: desktop app (macOS)
+    needs: check
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: gui/src-tauri
+      - uses: oven-sh/setup-bun@v2
+      - name: Build the app
+        working-directory: gui
+        run: |
+          bun install --frozen-lockfile
+          bun run tauri build
+      - name: Package
+        run: |
+          cd gui/src-tauri/target/release/bundle/macos
+          # Not signed or notarized: open it once with right-click → Open,
+          # or run xattr -dr com.apple.quarantine atlas.app after unzipping.
+          ditto -c -k --keepParent atlas.app "$GITHUB_WORKSPACE/atlas-app-macos-arm64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: atlas-app-macos-arm64
+          path: atlas-app-macos-arm64.zip
+          retention-days: 30
