@@ -28,9 +28,40 @@ function Tabs() {
         </div>
       ))}
       {preview && <div className="tab on prev"><span className="nn">•</span><StateIcon vm={sel} /><span className="l">{sel.name}</span></div>}
+      <Meta />
       <span className="sp" />
-      <span className="mut tabnote">{st.split ? "split: " + (st.split === "v" ? "vertical" : "horizontal") : "gt next tab"}</span>
+      {st.split && <span className="mut tabnote">split {st.split === "v" ? "vertical" : "horizontal"}</span>}
+      {!st.review && sel?.s.pane && <span className="mut tabnote mono">{sel.s.pane}</span>}
     </div>
+  );
+}
+
+/** One line of facts beside the tabs, instead of a header of its own: the
+ *  session's branch, changes, PR, state and harness, or the review's files. */
+function Meta() {
+  const ctl = useCtl();
+  const { st } = ctl;
+  const sel = ctl.selVM();
+  const rv = st.review;
+  if (rv) {
+    return (
+      <span className="tabmeta">
+        <Icon n="diff" c="sm c-input" /><b>Review</b><span>{rv.name}</span>
+        <span className="mono">{rv.data ? rv.data.files.length + " files" : "…"}</span>
+        {rv.data && <span className="mut">vs {rv.data.base.slice(0, 10)}{rv.data.target ? " · " + rv.data.target : ""}</span>}
+        <span className="mut">{rv.notes.length} notes</span>
+      </span>
+    );
+  }
+  if (!sel) return null;
+  return (
+    <span className="tabmeta">
+      <span className="mono"><Icon n="branch" c="sm" /> {sel.branch}</span>
+      {sel.own.changes ? <ChangeChip w={sel.own} /> : <span className="mut">clean</span>}
+      <PrChip w={sel.own} />
+      <span className="mut">{sel.s.state === "untracked" ? KIND_WORD[sel.kind] : KIND_WORD[sel.kind] + " " + dur(ctl.now - sel.s.since)}</span>
+      <span className="mut">{sel.s.harness}</span>
+    </span>
   );
 }
 
@@ -43,11 +74,11 @@ function TermBox({ zone, vm }: { zone: "term" | "term2"; vm: SessionVM }) {
   const shown = useDebounced(pane, 150);
   return (
     <div className={"term" + (focus ? " focus" : "") + (ins ? " ins" : "")} data-z={zone}>
-      <div className="th">
+      {st.split && <div className="th">
         <StateIcon vm={vm} sm /><b style={{ color: "var(--text)" }}>{vm.name}</b>
         <span>{vm.s.harness} · <Icon n="branch" c="sm" /> {vm.branch}</span>
         <span className="mono" style={{ marginLeft: "auto" }}>{pane ?? "no pane"}</span>
-      </div>
+      </div>}
       {pane && shown === pane && ctl.client ? (
         <TermView key={pane} client={ctl.client} pane={pane} fit={st.fit} insert={ins} theme={ctl.shownTheme()}
           onClosed={() => {}} onKey={(e) => ctl.termKey(e)}
@@ -103,17 +134,6 @@ export function Main() {
   return (
     <section className={base}>
       <Tabs />
-      {rv ? (
-        <div className="shead"><Icon n="diff" c="c-input" /><div><h2>Review · {rv.name}</h2>
-          <div className="meta"><span className="mono">{rv.data ? rv.data.files.length + " files" : "…"}</span>{rv.data && <span className="mut">against {rv.data.base.slice(0, 10)}{rv.data.target ? " · " + rv.data.target : ""}</span>}<span>{rv.notes.length} notes</span></div></div>
-          <span className="sp" /><span className="mut hints2"><kbd>␣s</kbd> send notes <kbd>q</kbd> close</span></div>
-      ) : sel ? (
-        <div className="shead"><StateIcon vm={sel} /><div><h2>{sel.name}</h2>
-          <div className="meta"><span className="mono"><Icon n="branch" c="sm" /> {sel.branch}</span>
-            {sel.own.changes ? <ChangeChip w={sel.own} long /> : <span className="mut">clean</span>}<PrChip w={sel.own} />
-            <span>{sel.s.state === "untracked" ? KIND_WORD[sel.kind] : KIND_WORD[sel.kind] + " for " + dur(ctl.now - sel.s.since)}</span><span>{sel.s.harness}</span></div></div>
-          <span className="sp" /><span className="mut hints2"><kbd>␣r</kbd> review <kbd>␣s</kbd> send <kbd>␣p</kbd> PR <kbd>␣x</kbd> clean</span></div>
-      ) : null}
       {body}
     </section>
   );

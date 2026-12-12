@@ -21,9 +21,6 @@ export function TopBar() {
       </div>
       {off && <span className="pill hot" title={ctl.conn.error}>{ctl.conn.status === "connecting" ? "connecting…" : "offline · retrying: " + (ctl.conn.error ?? "")}</span>}
       <div className="sp" />
-      <div className="hints">
-        <span><kbd>␣</kbd> menu</span><span><kbd>:</kbd> command</span><span><kbd>/</kbd> search</span><span><kbd>]q</kbd> next needs you</span><span><kbd>?</kbd> keys</span>
-      </div>
     </div>
   );
 }
