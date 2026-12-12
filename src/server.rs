@@ -570,7 +570,18 @@ impl Shared {
             Call::Resize { pane, cols, rows } => {
                 self.streams.resize(&pane, cols, rows).map(|()| json!({}))
             }
-            Call::OpenFile { .. } => Err("opening files is not built yet".into()),
+            Call::OpenFile {
+                worktree,
+                file,
+                line,
+                client,
+            } => self.open_file(
+                &worktree,
+                &file,
+                line,
+                client.as_deref(),
+                std::env::var("EDITOR").ok().as_deref(),
+            ),
             Call::Scroll { pane, lines } => self.streams.scroll(&pane, lines).map(|()| json!({})),
             Call::Snapshot => serde_json::to_value(&*self.current()).map_err(|e| e.to_string()),
             Call::Subscribe => {
@@ -706,6 +717,48 @@ fn keep_open(argv: Vec<String>) -> Vec<String> {
         .collect();
     v.extend(argv);
     v
+}
+
+/// R-1 `e`: `file` as a path relative to the worktree, refusing absolute
+/// paths and anything that leaves the worktree (`..`, or a symlink out).
+fn file_in_worktree(worktree: &Path, file: &str) -> Result<String, String> {
+    use std::path::Component;
+    let rel = Path::new(file);
+    let plain = !file.is_empty()
+        && !file.contains('\0')
+        && rel
+            .components()
+            .all(|c| matches!(c, Component::Normal(_) | Component::CurDir));
+    if !plain {
+        return Err(format!("\"{file}\" is not a path inside the worktree"));
+    }
+    let root = worktree.canonicalize().map_err(err)?;
+    if let Ok(real) = worktree.join(rel).canonicalize()
+        && !real.starts_with(&root)
+    {
+        return Err(format!("\"{file}\" leaves the worktree"));
+    }
+    Ok(file.to_string())
+}
+
+/// The editor command for `file` at `line` (R-1 `e`): `$EDITOR` (may carry
+/// arguments), else nvim when it is on PATH, else vi; `+<line> <file>`.
+fn editor_argv(editor: Option<&str>, line: u32, file: &str) -> Vec<String> {
+    let mut argv: Vec<String> = editor
+        .map(|e| e.split_whitespace().map(str::to_string).collect())
+        .unwrap_or_default();
+    if argv.is_empty() {
+        let nvim = on_path("nvim");
+        argv.push(if nvim { "nvim" } else { "vi" }.to_string());
+    }
+    argv.push(format!("+{}", line.max(1)));
+    argv.push(file.to_string());
+    argv
+}
+
+fn on_path(exe: &str) -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(exe).is_file()))
 }
 
 fn hex6() -> String {
@@ -1022,6 +1075,24 @@ impl Shared {
             files,
             notes: to_json(&mine)?,
         })
+    }
+
+    /// R-1 `e`: `file` at `line` in the editor, in a new window of the client's
+    /// session, and jump there. `editor` is `$EDITOR` of the server.
+    fn open_file(
+        &self,
+        worktree: &str,
+        file: &str,
+        line: u32,
+        client: Option<&str>,
+        editor: Option<&str>,
+    ) -> Result<Value, String> {
+        let dir = Path::new(worktree);
+        let rel = file_in_worktree(dir, file)?;
+        let argv = editor_argv(editor, line, &rel);
+        let name = rel.rsplit('/').next().unwrap_or(&rel).to_string();
+        let w = self.open(client, dir, argv, &name, true)?;
+        Ok(Self::window_json(&w))
     }
 
     /// R-3: nvim with diffview in a new window.
@@ -1877,6 +1948,96 @@ mod tests {
         assert!(gone, "the control client ends with the last watch");
         assert!(c.call(Call::Stop).ok);
         handle.join().unwrap();
+        tmux(&["kill-server"]);
+    }
+
+    #[test]
+    fn file_paths_stay_inside_the_worktree() {
+        let env = env();
+        let wt = env.root.join("wt");
+        std::fs::create_dir_all(wt.join("src")).unwrap();
+        std::fs::write(wt.join("src/a.rs"), "x").unwrap();
+        std::fs::write(env.root.join("outside"), "x").unwrap();
+        std::os::unix::fs::symlink(env.root.join("outside"), wt.join("link")).unwrap();
+        assert_eq!(file_in_worktree(&wt, "src/a.rs").unwrap(), "src/a.rs");
+        assert!(file_in_worktree(&wt, "src/new.rs").is_ok());
+        for bad in ["../outside", "src/../../outside", "/etc/passwd", "", "link"] {
+            assert!(file_in_worktree(&wt, bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn editor_command_has_line_and_file() {
+        assert_eq!(
+            editor_argv(Some("code -w"), 12, "a.rs"),
+            ["code", "-w", "+12", "a.rs"]
+        );
+        let v = editor_argv(None, 0, "a.rs");
+        assert!(v[0] == "nvim" || v[0] == "vi");
+        assert_eq!(&v[1..], ["+1", "a.rs"]);
+        assert_eq!(editor_argv(Some("  "), 3, "b")[1..], ["+3", "b"]);
+    }
+
+    #[test]
+    fn open_file_runs_the_editor_in_a_new_window() {
+        if Command::new("tmux").arg("-V").output().is_err() {
+            return;
+        }
+        let mut env = env();
+        let name = format!("atlas-open-{}", std::process::id());
+        let tmux = |args: &[&str]| {
+            let o = Command::new("tmux")
+                .args(["-L", &name])
+                .args(args)
+                .env_remove("TMUX")
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&o.stdout).trim().to_string()
+        };
+        tmux(&["new-session", "-d", "-s", "t", "sleep 30"]);
+        env.cfg.tmux_socket = Some(name.clone());
+        let wt = env.root.join("wt");
+        std::fs::create_dir_all(&wt).unwrap();
+        std::fs::write(wt.join("f.txt"), "x").unwrap();
+        let editor = env.root.join("ed.sh");
+        let out = env.root.join("args.txt");
+        std::fs::write(
+            &editor,
+            format!(
+                "#!/bin/sh\npwd > {o}\necho \"$@\" >> {o}\n",
+                o = out.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&editor, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .unwrap();
+        let shared = Shared::new(env.cfg.clone());
+        let r = shared
+            .open_file(wt.to_str().unwrap(), "f.txt", 7, None, editor.to_str())
+            .unwrap();
+        assert!(r["window"].as_str().unwrap().starts_with('@'));
+        assert!(r["pane"].as_str().unwrap().starts_with('%'));
+        let mut text = String::new();
+        for _ in 0..100 {
+            text = std::fs::read_to_string(&out).unwrap_or_default();
+            if text.lines().count() >= 2 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let mut lines = text.lines();
+        assert_eq!(
+            Path::new(lines.next().unwrap_or(""))
+                .canonicalize()
+                .unwrap(),
+            wt.canonicalize().unwrap()
+        );
+        assert_eq!(lines.next(), Some("+7 f.txt"));
+        assert!(
+            shared
+                .open_file(wt.to_str().unwrap(), "../x", 1, None, editor.to_str())
+                .is_err()
+        );
         tmux(&["kill-server"]);
     }
 

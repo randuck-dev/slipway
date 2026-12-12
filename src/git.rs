@@ -178,9 +178,10 @@ fn new_repo() -> ReviewBase {
     }
 }
 
-/// What to review `dir` against (R-1, RV-2): its merge base with the target;
-/// the empty tree when there are no commits, no target, no common history,
-/// or no remote and the target is the branch you are on (a new repo).
+/// What to review `dir` against (R-1, RV-2, R-11): its merge base with the
+/// target; the empty tree when there are no commits, no target or no common
+/// history. With no remote and the target being the branch you are on, only
+/// uncommitted work counts, so the base is HEAD itself.
 pub fn review_base(r: &Runner, dir: &Path) -> Result<ReviewBase, GitError> {
     if !git_ok(r, dir, &["rev-parse", "--git-dir"]) {
         return Err(GitError::Failed(format!(
@@ -197,7 +198,8 @@ pub fn review_base(r: &Runner, dir: &Path) -> Result<ReviewBase, GitError> {
     let no_remote = git_out(r, dir, &["remote"])?.unwrap_or_default().is_empty();
     let branch = git_out(r, dir, &["symbolic-ref", "--short", "-q", "HEAD"])?;
     if no_remote && branch.as_deref() == Some(target.as_str()) {
-        return Ok(new_repo());
+        let head = git_out(r, dir, &["rev-parse", "HEAD"])?.unwrap_or_default();
+        return Ok(ReviewBase { base: head, target });
     }
     match git_out(r, dir, &["merge-base", "HEAD", &target])? {
         Some(base) if !base.is_empty() => Ok(ReviewBase { base, target }),
@@ -206,8 +208,10 @@ pub fn review_base(r: &Runner, dir: &Path) -> Result<ReviewBase, GitError> {
 }
 
 /// Whether there is anything to review in `dir` (SB-32): uncommitted or
-/// untracked files, or commits that are not in the target. In a new repo
-/// any commit counts. Not a repo: false.
+/// untracked files, or commits that are not in the target. Against the
+/// empty tree (no target) any commit counts; a main checkout without a
+/// remote compares with HEAD, so only uncommitted work counts (R-11). Not a
+/// repo: false.
 pub fn has_changes(r: &Runner, dir: &Path) -> bool {
     let Ok(Some(status)) = git_out(r, dir, &["status", "--porcelain"]) else {
         return false;
@@ -651,9 +655,38 @@ mod tests {
         g(&none, &["init", "-q", "-b", "main"]);
         assert_eq!(review_base(&r, &none).unwrap().base, EMPTY_TREE);
         commit(&none, "a", "1");
-        // No remote and the target is the current branch: still a new repo.
-        assert_eq!(review_base(&r, &none).unwrap().base, EMPTY_TREE);
+        // No remote and the target is the current branch (R-11): HEAD, so a
+        // clean checkout has nothing to review.
+        let b = review_base(&r, &none).unwrap();
+        assert_eq!(b.base, g(&none, &["rev-parse", "HEAD"]));
+        assert_eq!(b.target, "main");
+        assert!(!has_changes(&r, &none));
+        assert_eq!(
+            diffstat(&r, &none, &b.base).unwrap(),
+            DiffStat {
+                added: 0,
+                removed: 0
+            }
+        );
+        fs::write(none.join("a"), "1\n2\n").unwrap();
+        fs::write(none.join("new"), "x\n").unwrap();
         assert!(has_changes(&r, &none));
+        let d = review_diff(&r, &none, &b.base).unwrap();
+        assert!(
+            d.contains("+2") && d.contains("+x") && !d.contains("+a"),
+            "{d}"
+        );
+        assert_eq!(
+            diffstat(&r, &none, &b.base).unwrap(),
+            DiffStat {
+                added: 3,
+                removed: 1
+            }
+        );
+        assert_eq!(
+            worktree_diffstat(&r, &none),
+            diffstat(&r, &none, &b.base).ok()
+        );
     }
 
     #[test]
