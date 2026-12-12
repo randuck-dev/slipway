@@ -118,7 +118,8 @@ export class Controller {
       zone: "list", mode: "NORMAL", cur: null, curParent: null, curIndex: 0, sel: null, tabs: [], split: null, split2: null,
       gfold: {}, group: loadStr("atlas.group") === "repo" ? "repo" : "attention", lsort: "default", marks: loadMarks(), prev: null, msg: null, last: null,
       ov: null, cmd: null, search: { q: "", origin: null }, icur: 0, review: null, osort: ["state", 1], ofilter: "all", ocur: 0,
-      inspOn: loadStr("atlas.insp") !== "0", view: "focus", hist: [], themePref: loadPref(), fit: loadStr("atlas.fit") !== "0",
+    // The details panel starts collapsed so the session gets the room; ␣i opens it (remembered).
+      inspOn: loadStr("atlas.insp") === "1", view: "focus", hist: [], themePref: loadPref(), fit: loadStr("atlas.fit") !== "0",
       pend: fresh(), wk: null, toast: null, insEsc: false,
     };
     this.applyPalette(this.st.themePref);

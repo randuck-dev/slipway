@@ -295,7 +295,9 @@ A desktop app that is only a client of the server, like the TUI.
   splits, `␣` leader with which-key, `:` command line). The mouse still
   works but nothing needs it. Sessions are grouped by attention (needs you,
   working, your turn, parked over a day) or by repo (`␣g`). States differ by
-  icon shape as well as colour. Palettes Signal (dark) and Paper (light)
+  icon shape as well as colour. The inspector (worktrees and details, on
+  the right) starts collapsed so the session gets the room; `␣i` opens it
+  and the choice is remembered. Palettes Signal (dark) and Paper (light)
   follow the macOS appearance; `:colorscheme` overrides (Graphite and Rosé
   Pine stay available).
 - G-7 The model carries what the design needs: a session's `detail` (why it
