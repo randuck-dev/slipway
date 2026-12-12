@@ -171,3 +171,20 @@ need no changes: they talk to a tmux pane, as now.
 | Q-4 | Default network policy? | `allowlist` with the harness's API hosts |
 | Q-5 | Reuse devcontainer.json when a repo has one? | Yes, as an image source only (not VS Code's whole lifecycle) |
 | Q-6 | Should a sandboxed agent ever push? | No by default; opt-in scoped token per profile |
+
+## 13. Notes from the mockup (`gui/docs/mockup-sandbox.html`)
+
+Points the mockup ran into that the spec should settle before building:
+
+- SBX-3: `:sandbox <profile>` on a worktree with a live session: apply at the
+  next start (the mockup's choice), with `restart` ending and resuming it.
+- SBX-62 refuses `X` while a session runs, but there's no stop command yet:
+  add one, or let `X` offer to stop it.
+- SBX-16 `none`: the harness can't reach its API, so such a profile can't run
+  an agent. Warn in the dialog, or offer a host-only policy (local model).
+- SBX-1 "add or override": pick one merge rule (the mockup assumed a per-key
+  override by profile name).
+- SBX-10: say what the 6 hex characters hash (the worktree path, assumed), and
+  what shell/logs do for an idle worktree whose container is stopped.
+- SBX-32: check secrets per harness, so a profile doesn't warn about keys its
+  harness never needs.
