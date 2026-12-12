@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef } from "react";
 import { useCtl } from "./ctl";
 import { Icon } from "./icons";
-import { flatLines, notesAt } from "./reviewlines";
+import { flatLines, notesAt, startLine } from "./reviewlines";
 
 /** The review (R-1 …): files on the left, the diff with a line cursor on the right; keys come from the key map. */
 export function ReviewView() {
@@ -22,7 +22,7 @@ export function ReviewView() {
       <div className="rfiles">
         <div className="mut" style={{ padding: "4px 8px 8px" }}><Icon n="folder" c="sm" /> {rv.name}</div>
         {files.map((x, i) => (
-          <div key={x.path} className={"rfile" + (i === rv.fi ? " on" : "")} title={x.path} onClick={() => { rv.fi = i; rv.li = 0; ctl.emit(); }}>
+          <div key={x.path} className={"rfile" + (i === rv.fi ? " on" : "")} title={x.path} onClick={() => { rv.fi = i; rv.li = startLine(flatLines(files[i])); rv.anchor = null; ctl.emit(); }}>
             <Icon n="diff" c={"sm " + (x.status === "A" ? "c-ok" : x.status === "D" ? "c-err" : "c-input")} />
             <span className="p">{x.path}</span>
             <span className="pm"><span className="c-ok">+{x.added}</span> <span className="c-err">−{x.removed}</span></span>
@@ -30,8 +30,10 @@ export function ReviewView() {
           </div>
         ))}
         <div className="mut keyhelp">
-          <kbd>j</kbd><kbd>k</kbd> line &nbsp;<kbd>]c</kbd> hunk<br />
-          <kbd>]f</kbd> file &nbsp;<kbd>a</kbd> add note<br />
+          <kbd>j</kbd><kbd>k</kbd> line &nbsp;<kbd>]c</kbd><kbd>[c</kbd> change<br />
+          <kbd>]f</kbd><kbd>[f</kbd> file &nbsp;<kbd>a</kbd> note<br />
+          <kbd>V</kbd> range &nbsp;<kbd>e</kbd> editor<br />
+          <kbd>r</kbd> reload &nbsp;<kbd>⌃w v</kbd> terminal<br />
           <kbd>q</kbd> back
         </div>
       </div>
@@ -42,13 +44,13 @@ export function ReviewView() {
           const here = notesAt(rv.notes, rv.worktree, f.path, l);
           return (
             <Fragment key={i}>
-              <div ref={i === rv.li ? cur : undefined} className={"dl " + (l.kind === "+" ? "add" : l.kind === "-" ? "del" : l.kind === "h" ? "h" : "") + (i === rv.li ? " cur" : "")}
+              <div ref={i === rv.li ? cur : undefined} className={"dl " + (l.kind === "+" ? "add" : l.kind === "-" ? "del" : l.kind === "h" ? "h" : "") + (i === rv.li ? " cur" : "") + (rv.anchor !== null && i >= Math.min(rv.anchor, rv.li) && i <= Math.max(rv.anchor, rv.li) ? " vis" : "")}
                 onClick={() => { ctl.st.zone = "review"; rv.li = i; ctl.emit(); }}>
                 <span className="no">{l.kind === "h" ? "" : (l.new ?? l.old ?? "")}</span>
                 <span className="sub">{l.kind === "h" || l.kind === " " ? "" : l.kind}</span>
                 <span>{l.text}</span>
               </div>
-              {here.map((n, ni) => <div className="dnote" key={ni}><Icon n="note" c="sm c-input" /> {n.text}</div>)}
+              {here.map((n, ni) => <div className="dnote" key={ni}><Icon n="note" c="sm c-input" /> {n.start !== n.end && <span className="mut">L{n.start}–{n.end} </span>}{n.text}</div>)}
             </Fragment>
           );
         })}

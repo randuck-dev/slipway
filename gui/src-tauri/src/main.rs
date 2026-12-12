@@ -201,10 +201,45 @@ fn open_url(url: String) -> Result<(), String> {
         .map_err(|e| format!("cannot open {url}: {e}"))
 }
 
+/// The number of sessions that need you, on the dock icon (0 clears it).
+#[tauri::command]
+fn set_badge(window: tauri::WebviewWindow, count: u32) -> Result<(), String> {
+    let badge = if count == 0 { None } else { Some(i64::from(count)) };
+    window.set_badge_count(badge).map_err(|e| e.to_string())
+}
+
+/// A system notification (macOS), for a session that starts waiting while the window is not focused.
+/// The text goes to osascript as arguments, never into the script, so it cannot be interpreted.
+#[tauri::command]
+fn notify(title: String, body: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("osascript")
+            .args([
+                "-e",
+                "on run argv",
+                "-e",
+                "display notification (item 2 of argv) with title (item 1 of argv)",
+                "-e",
+                "end run",
+            ])
+            .arg(&title)
+            .arg(&body)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("cannot notify: {e}"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (title, body);
+        Ok(())
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Shell::default())
-        .invoke_handler(tauri::generate_handler![connect, send, disconnect, open_url])
+        .invoke_handler(tauri::generate_handler![connect, send, disconnect, open_url, set_badge, notify])
         .run(tauri::generate_context!())
         .expect("error while running the atlas GUI");
 }

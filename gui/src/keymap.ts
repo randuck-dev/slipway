@@ -56,7 +56,10 @@ def("zc", "z c", "close fold", "fold", { z: ["list", "insp"], rep: true });
 def("za", "z a", "toggle fold", "fold", { z: ["list", "insp"], rep: true });
 def("zR", "z R", "open all folds", "fold", { z: ["list", "insp"] }); def("zM", "z M", "close all folds", "fold", { z: ["list", "insp"] });
 def("next_input", "] q", "next session that needs you", "jump"); def("prev_input", "[ q", "previous session that needs you", "jump");
-def("next_done", "] d", "next session whose turn it is", "jump"); def("prev_done", "[ d", "previous done session", "jump");
+def("next_done", "] d", "next session whose turn it is (finished, not looked at yet)", "jump"); def("prev_done", "[ d", "previous session whose turn it is", "jump");
+def("next_pr", "] p", "next PR that needs action (CI failing / changes requested, then approved and green)", "jump");
+def("prev_pr", "[ p", "previous PR that needs action", "jump");
+def("next_landed", "] l", "next landed worktree (PR merged: can be cleaned up)", "jump"); def("prev_landed", "[ l", "previous landed worktree", "jump");
 def("mark", "m {a-z}", "mark session", "marks", { z: ["list", "term", "insp"], rep: true });
 def("goto_mark", "' {a-z}", "jump to marked session", "marks"); def("jump_back", "' '", "jump back", "marks");
 def("tab_next", "g t", "next tab ({n}gt: tab n)", "tabs"); def("tab_prev", "g T", "previous tab", "tabs");
@@ -64,11 +67,17 @@ def("yes", "g y", "answer yes to a waiting permission prompt", "act", { z: ["lis
 def("no", "g n", "answer no to a waiting permission prompt", "act", { z: ["list", "term", "insp"] });
 def("refresh", "g r", "refresh", "act");
 def("repeat", ".", "repeat last action", "act"); def("undo", "u", "undo section move", "act", { z: ["list"] });
-def("ov_sort", "o", "overview: cycle sort", "overview", { z: ["ov"] }); def("ov_filter", "f", "overview: cycle filter", "overview", { z: ["ov"] });
+def("ov_sort", "o", "overview: cycle sort (state, name, repo, branch, time, touched, changes, PR, notes)", "overview", { z: ["ov"] });
+def("ov_filter", "f", "overview: cycle filter (… changes, PR, CI failing, landed)", "overview", { z: ["ov"] });
 def("ov_back", "q", "overview: back", "overview", { z: ["ov"] });
 def("rv_next_file", "] f", "review: next file", "review", { z: ["review"] }); def("rv_prev_file", "[ f", "review: previous file", "review", { z: ["review"] });
-def("rv_next_hunk", "] c", "review: next hunk", "review", { z: ["review"] }); def("rv_prev_hunk", "[ c", "review: previous hunk", "review", { z: ["review"] });
-def("rv_note", "a", "review: add a note on this line", "review", { z: ["review"] }); def("rv_close", "q", "review: close", "review", { z: ["review"] });
+def("rv_next_hunk", "] c", "review: next change (first changed line; continues into the next file)", "review", { z: ["review"] });
+def("rv_prev_hunk", "[ c", "review: previous change (continues into the previous file)", "review", { z: ["review"] });
+def("rv_note", "a", "review: add a note on this line (on the selected range after V)", "review", { z: ["review"] });
+def("rv_visual", "V", "review: select a range of lines (j k extend, a notes it, ⎋ cancels)", "review", { z: ["review"] });
+def("rv_reload", "r", "review: reload the diff", "review", { z: ["review"] });
+def("edit", "e", "open the file in the editor at this line (review) / its first changed file (worktree)", "review", { z: ["review", "list", "insp", "ov"] });
+def("rv_close", "q", "review: close", "review", { z: ["review"] });
 const LEAD = (id: string, k: string, d: string, o: Opts = {}) => def(id, "Space " + k, d, "leader", o);
 LEAD("find", "f", "find (palette)"); LEAD("new", "n", "new worktree"); LEAD("review", "r", "review", { rep: true });
 LEAD("send", "s", "send notes", { rep: true }); LEAD("clean", "x", "clean up"); LEAD("pr", "p", "open PR", { rep: true });
@@ -82,6 +91,7 @@ export function tokenOf(e: { key: string; ctrlKey?: boolean; metaKey?: boolean; 
   if (e.metaKey) return "M-" + k.toLowerCase();
   if (e.ctrlKey) return "C-" + (k.length === 1 ? k.toLowerCase() : k);
   const named: Record<string, string> = { " ": "Space", Escape: "Esc", Enter: "CR", Backspace: "BS", ArrowDown: "Down", ArrowUp: "Up", ArrowLeft: "Left", ArrowRight: "Right" };
+  if (k === "Enter" && e.shiftKey) return "S-CR";
   if (named[k]) return named[k]!;
   if (k === "Tab") return e.shiftKey ? "S-Tab" : "Tab";
   return k;
@@ -89,7 +99,7 @@ export function tokenOf(e: { key: string; ctrlKey?: boolean; metaKey?: boolean; 
 
 /** How a token is shown: ␣ ⏎ ⎋ ⌃w. */
 export function disp(t: string): string {
-  const m: Record<string, string> = { Space: "␣", CR: "⏎", Esc: "⎋", BS: "⌫", Tab: "⇥", Up: "↑", Down: "↓" };
+  const m: Record<string, string> = { Space: "␣", CR: "⏎", "S-CR": "⇧⏎", Esc: "⎋", BS: "⌫", Tab: "⇥", Up: "↑", Down: "↓" };
   return m[t] ?? (t.startsWith("C-") ? "⌃" + t.slice(2) : t);
 }
 

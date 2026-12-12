@@ -2,6 +2,39 @@
 
 Reviewed: the running GUI at `184e608` (one header line, inspector collapsed), driven only by keyboard in headless Chromium at 1440x900 against an isolated server (`/tmp/atp`: 3 repos, 7 linked worktrees, 8 sessions in their own tmux server, a fake `gh` on the server's PATH so PR and CI chips were real: in review + pending, changes requested + failing, approved + passing, draft, merged). Screenshots: `hub.atlas-rust-app/.playwright-mcp/prod-*.png`. No app code was changed.
 
+## Implemented
+
+Everything below was built in `gui/` (branch `gui3` worktree) and checked against an isolated server (own tmux server, own atlas socket and state, fake `gh`, Vite on 5199, relay on 7521): 9 sessions in 2 repos, PRs in every state, driven by keyboard in headless Chromium. `bun test src` (108 tests), `bun run build` and `cargo clippy -- -D warnings` in `src-tauri` pass.
+
+**Quick wins.** 1 `⌃q` returns to the list with the cursor on the session (beside a review: back to the review); `⌃\ ⌃n` and `⌃[` still give NORMAL inside the terminal. 2 `]c`/`[c` land on the first changed line of the next/previous hunk and continue across files ("file 2/3 · path", "last change" / "first change" at the ends); the review opens on the first change; `]f`/`[f` and a clicked file do the same; `a` on a header notes the hunk's first changed line. 3 PR chips carry a word (review, approved, changes, draft, landed, closed) and each kind has its own icon or colour (new icons for approved and changes requested); the tooltip keeps the long wording and CI. 4 overview `o` cycles every column (adds changes, PR, notes; counts start with the most), `f` adds PR, CI failing, landed; `:sort pr|changes|notes`, `:filter pr|ci-failing|landed` with completion. 5 the top bar is gone; the status line holds mode, pane, connection (only when not online), the lane counts and the row position; session name, branch and palette name left it; the facts line shrinks the harness name first (broken item 8). 6 "your turn" counts only finished sessions you have not looked at; a finished session shown in the main pane for 3 s is marked seen (localStorage `atlas.seen`, keyed by id + time of finish, 14 days) and moves to a quiet Done group. 7 `]p`/`[p` (CI failing or changes requested first, then approved and green) and `]l`/`[l` (landed). 8 palette: all words in any order plus subsequence matching, input first then best score, `⇧⏎` goes and types, entries "new worktree in <repo>" and "continue <idle worktree>". 9 `␣w v`/`⌃w v` ask which session goes in the second pane (alternate session first); split headers show only name and state. 10 dock badge (needs-you count) and a system notification when a session starts waiting while the window is unfocused: Tauri commands `set_badge` and `notify` (osascript, text passed as arguments), no new dependency; the toast now says "]q jumps".
+
+**Bigger ideas.** 11 lanes: needs you · PR needs you · your turn · working · ready · done (+ parked), from PR and CI facts; the counts and the groups use the same function. 12 `⌃w v` in a review puts the session's live terminal beside the diff (`⌃w l`, `i`, `⌃q` back, `⌃w c` closes). 13 `e` (GUI side): `open_file` with the cursor's new-side line, from a worktree row its first changed file; works against the current server. 14 `V` + `j`/`k` + `a` notes a range (start/end), highlighted, shown as "L20–21". 15 client half: `landed` = merged PR, `]l`, the landed filter, `:clean landed` (one `cleanup_plan` per candidate, four at a time, one overlay, grouped `cleanup_run`). Also `r` reloads the review (R-1), and the note message counts what the server holds for the session (broken item on "1 pending" vs 2). `gy`/`gn` first show a session that is not on screen (a review open, clicked list row) and say "gy again to answer".
+
+**Broken list.** 1, 2 (dead `a`, silent `]c`), 3 (sort by keyboard), 4 (approved vs in review), 5 (pill 3 vs 2), 8 (truncated facts) fixed.
+
+**Deliberately not done**
+- 15 server half (`Worktree.landed`, `cleanup_plan {repo}`), 17 (the command a permission prompt is about) and broken 6 and 7 (`git.rs`, `notes.rs`): server work, and this change stays inside `gui/`. A branch merged without a PR is therefore not "landed" yet.
+- 16 (drop the tab strip): the review itself says it is taste and conditional on 5; with 5 done the tab line still carries the facts, and `gt`, `gT`, `␣q` work today, so it stays.
+- `spec/SPEC.md` G-6 (grouping wording: lanes, Done) is outside `gui/`; it still lists "needs you, working, your turn, parked".
+- The dock badge and notification compile (clippy) but could not run: headless Chromium has no Tauri. A native notification plugin was not added (new dependency); osascript shows the notification under its own name.
+- A note on a changed line shows under both its `-` and `+` row when both carry the same number (unchanged behaviour).
+
+**Keystrokes per loop, before → after** (measured in the isolated setup; every physical key press counts, so `]c` is two and `␣r` is two)
+| Loop | Before | After |
+|---|---|---|
+| 1 cold start | 0 | 0 (the counts now mean something: 1 needs you, 2 PR needs you, 1 your turn, 1 working, 2 ready) |
+| 2 answer a permission prompt, next | `gy ]q` = 4 | 4 (`gy` only answers what is on screen) |
+| 2 question, then browse the list | `⏎ … ⌃q h j` (⌃q + 2) | `⏎ … ⌃q j` (⌃q + 1) |
+| 3 open the PR of the next one needing action | `␣t`, read, `{n}G ␣p` = 5–6 | `]p ␣p` = 4, the chip says why |
+| 3 sort the overview by PR | mouse only | `o` ×7 or `:sort pr⏎` |
+| 4 one file, one note, send, close | `␣r ]c j a ⏎ ␣s q` = 10 | `␣r a ⏎ ␣s q` = 7 |
+| 4 every hunk of every file | `]c … ]f ]c …`, silent stops | `]c` per hunk (4 presses crossed 2 files), "last change" at the end |
+| 5 clean one landed worktree | `]d`… then `␣x ⏎` | `]l ␣x ⏎` = 5 |
+| 5 clean all landed | one at a time | `:cl⇥ la⇥⏎ ⏎` = 10, one overlay |
+| 6 find, go, type | `␣f q ⏎ ⏎` = 4 + query | `␣f q ⇧⏎` = 3 + query; "lay rep" finds "Report layout" |
+| 7 watch two sessions | `␣w v` = 3 (silent pick) | `␣w v ⏎` = 4 (you choose; alternate preselected) |
+
+
 ## Verdict
 
 The core is right and fast. On a cold start the cursor is already on the first session that needs you and its terminal is live beside the list: zero keys to see what needs you and why. `]q`, `gy`/`gn`, `␣r`, `a`, `␣s` and `␣x` all work end to end (notes went into the pane as a paste, cleanup removed the worktree and closed the pane).

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { buildList, locate, nextIndex, ovRows, relNumber, rowText, sortVMs, type ListOpts } from "./list";
+import { buildList, countLanes, isLandedRow, laneOf, locate, nextIndex, nextPrTarget, ovRows, prTargets, relNumber, rowText, sortVMs, splitCandidates, type ListOpts } from "./list";
+import { seenKey } from "./seen";
 import type { Session, Snapshot, Worktree } from "./protocol";
 
 const NOW = 1_000_000;
@@ -155,5 +156,145 @@ describe("overview", () => {
   test("sort by name, descending", () => {
     const r = ovRows(data(), NOW, "all", ["name", -1]);
     expect(r[0]!.name >= r[1]!.name).toBe(true);
+  });
+});
+
+const pr = (kind: string, ci = "passing", number = 1) => ({ number, url: "u", kind, ci });
+/** One repo with a session for each situation of the attention lanes. */
+function laneSnapshot(): Snapshot {
+  const own = (n: string, p: ReturnType<typeof pr> | null) => [wt("app." + n, { pr: p })];
+  return {
+    generated: NOW, default_harness: "claude", installed: ["claude"], sections: [],
+    repos: [{
+      name: "app", root: "/r/app", folded: false, untracked: [], idle: [wt("idle.landed", { pr: pr("merged", "passing", 9) }), wt("idle.plain")],
+      sessions: [
+        session("in", "Asks", "input"),
+        session("fail", "Failing CI", "done", NOW - 10, { worktrees: own("fail", pr("in_review", "failing", 11)) }),
+        session("chg", "Changes asked", "working", NOW - 10, { worktrees: own("chg", pr("changes_requested", "passing", 12)) }),
+        session("new", "Just finished", "done", NOW - 20),
+        session("looked", "Looked at", "done", NOW - 30),
+        session("work", "Busy", "working"),
+        session("ok", "Green", "done", NOW - 40, { worktrees: own("ok", pr("approved", "passing", 13)) }),
+        session("merged", "Merged one", "done", NOW - 50, { worktrees: own("merged", pr("merged", "passing", 14)) }),
+        session("old", "Old", "done", NOW - 200000),
+      ],
+    }],
+    all_sessions: null, all_sessions_folded: true, messages: [],
+  };
+}
+const seenOpts = () => opts({ seen: new Set([seenKey({ id: "looked", since: NOW - 30 })]) });
+
+describe("attention lanes with PR facts", () => {
+  test("needs you, PR needs you, your turn, working, ready, done, parked", () => {
+    const { rows } = buildList(laneSnapshot(), seenOpts());
+    const g = rows.filter((r) => r.t === "group").map((r) => r.k);
+    expect(g).toEqual(["g:need", "g:prneed", "g:turn", "g:work", "g:ready", "g:done", "g:park", "g:idle", "all"]);
+    const under = (grp: string) => rows.filter((r) => r.t === "session" && r.parent === grp).map((r) => r.k.slice(8));
+    expect(under("g:need")).toEqual(["in"]);
+    expect(under("g:prneed")).toEqual(["fail"]);
+    expect(under("g:turn")).toEqual(["new"]);
+    expect(under("g:work").sort()).toEqual(["chg", "work"]); // a working session stays working, even with changes requested
+    expect(under("g:ready").sort()).toEqual(["merged", "ok"]);
+    expect(under("g:done")).toEqual(["looked"]);
+    expect(under("g:park")).toEqual(["old"]);
+  });
+  test("a session that finished again is your turn again (seen is keyed by its time in state)", () => {
+    const s = laneSnapshot();
+    s.repos[0]!.sessions.find((x) => x.id === "looked")!.since = NOW - 5;
+    const vm = buildList(s, seenOpts()).vms.find((v) => v.id === "looked")!;
+    expect(vm.lane).toBe("turn");
+  });
+  test("lane of a session: input wins over its PR", () => {
+    expect(laneOf({ state: "input" }, "input", pr("changes_requested"))).toBe("need");
+    expect(laneOf({ state: "done" }, "done", pr("approved", "pending"))).toBe("turn"); // approved but CI still running: not ready yet
+    expect(laneOf({ state: "done" }, "done", pr("approved", "none"))).toBe("ready");
+    expect(laneOf({ state: "done" }, "park", pr("merged"))).toBe("ready"); // landed work waits for cleanup, even parked
+  });
+  test("the counts agree with the groups: your turn does not count parked or seen sessions", () => {
+    const d = buildList(laneSnapshot(), seenOpts());
+    expect(countLanes(d.vms)).toEqual({ input: 1, prneed: 1, turn: 1, working: 2, ready: 2 });
+    const groupN = (k: string) => { const g = d.rows.find((r) => r.k === k); return g && g.t === "group" ? g.g.count : 0; };
+    expect(groupN("g:turn")).toBe(1);
+    expect(groupN("g:prneed")).toBe(1);
+  });
+  test("with nothing seen, finished sessions are all your turn (the old behaviour)", () => {
+    const d = buildList(laneSnapshot(), opts());
+    expect(d.vms.find((v) => v.id === "looked")!.lane).toBe("turn");
+    expect(d.vms.find((v) => v.id === "looked")!.kind).toBe("done");
+  });
+  test("seen sessions show as done", () => {
+    expect(buildList(laneSnapshot(), seenOpts()).vms.find((v) => v.id === "looked")!.kind).toBe("seen");
+  });
+});
+
+describe("]p and ]l targets", () => {
+  const rows = () => buildList(laneSnapshot(), seenOpts()).rows;
+  const keyAt = (i: number | null) => (i === null ? null : rows()[i]!.k);
+  test("PRs with CI failing or changes requested first, then approved and green; list order inside", () => {
+    const r = rows();
+    expect(prTargets(r).map((i) => r[i]!.k)).toEqual(["session:fail", "session:chg", "session:ok"]);
+  });
+  test("]p cycles that order and wraps; [p goes back", () => {
+    const r = rows();
+    const at = (k: string) => r.findIndex((x) => x.k === k);
+    expect(keyAt(nextPrTarget(r, at("session:fail"), 1))).toBe("session:chg");
+    expect(keyAt(nextPrTarget(r, at("session:ok"), 1))).toBe("session:fail");
+    expect(keyAt(nextPrTarget(r, at("session:fail"), -1))).toBe("session:ok");
+    expect(keyAt(nextPrTarget(r, at("session:in"), 1))).toBe("session:fail"); // from anywhere: the first one
+    expect(keyAt(nextPrTarget(r, at("session:in"), -1))).toBe("session:ok");
+  });
+  test("no PR needs action: nothing to jump to", () => {
+    const { rows: r } = buildList(snapshot(), opts());
+    expect(nextPrTarget(r, 0, 1)).toBeNull();
+  });
+  test("landed rows: sessions and idle worktrees whose PR is merged", () => {
+    const r = rows().filter(isLandedRow).map((x) => x.k);
+    expect(r).toEqual(["session:merged"]);
+    const open = buildList(laneSnapshot(), { ...seenOpts(), gfold: { "g:idle": false } }).rows.filter(isLandedRow).map((x) => x.k);
+    expect(open).toEqual(["session:merged", "idle:/w/idle.landed"]);
+  });
+});
+
+describe("second pane candidates", () => {
+  test("the alternate session first, then open tabs, then the rest; only sessions with a pane", () => {
+    const s = laneSnapshot();
+    s.repos[0]!.sessions.find((x) => x.id === "work")!.pane = null;
+    const vms = buildList(s, opts()).vms;
+    const ids = splitCandidates(vms, "in", ["new"], "ok").map((v) => v.id);
+    expect(ids.slice(0, 2)).toEqual(["ok", "new"]);
+    expect(ids).not.toContain("in");
+    expect(ids).not.toContain("work");
+  });
+});
+
+describe("overview: sort and filter by PR, changes, notes", () => {
+  const data = () => buildList(laneSnapshot(), seenOpts());
+  test("filters: has a PR, CI failing, landed", () => {
+    expect(ovRows(data(), NOW, "pr", ["name", 1]).map((x) => x.name)).toEqual(["Changes asked", "Failing CI", "Green", "Merged one", "idle.landed"]);
+    expect(ovRows(data(), NOW, "ci-failing", ["name", 1]).map((x) => x.name)).toEqual(["Failing CI"]);
+    expect(ovRows(data(), NOW, "landed", ["name", 1]).map((x) => x.name)).toEqual(["Merged one", "idle.landed"]);
+  });
+  test("the done filter includes seen and parked ones", () => {
+    const n = ovRows(data(), NOW, "done", ["state", 1]).map((x) => x.id);
+    expect(n).toContain("looked");
+    expect(n).toContain("old");
+  });
+  test("sort by pr puts what needs action first and no PR last", () => {
+    const r = ovRows(data(), NOW, "all", ["pr", 1]);
+    expect(r[0]!.prk?.number).toBeLessThanOrEqual(12);
+    expect(r[r.length - 1]!.prk).toBeNull();
+    expect(r.slice(0, 3).every((x) => x.prk)).toBe(true);
+  });
+  test("sort by changes and notes: most first when descending", () => {
+    const s = laneSnapshot();
+    s.repos[0]!.sessions[0]!.worktrees = [wt("app.in", { changes: true, notes: 3 })];
+    const d = buildList(s, seenOpts());
+    expect(ovRows(d, NOW, "all", ["notes", -1])[0]!.name).toBe("Asks");
+    expect(ovRows(d, NOW, "all", ["ch", -1])[0]!.name).toBe("Asks");
+  });
+  test("the search text of a row includes its PR word", () => {
+    const { rows } = buildList(laneSnapshot(), seenOpts());
+    expect(rowText(rows.find((r) => r.k === "session:ok")!)).toContain("approved");
+    expect(rowText(rows.find((r) => r.k === "session:merged")!)).toContain("landed");
   });
 });

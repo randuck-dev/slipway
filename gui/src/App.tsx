@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import { Banners, CmdLine, StatusLine, ToastView, TopBar, WhichKey } from "./Bars";
+import { Banners, CmdLine, StatusLine, ToastView, WhichKey } from "./Bars";
 import { CtlContext, useCtl } from "./ctl";
 import { Inspector } from "./Inspector";
 import { tokenOf } from "./keymap";
@@ -32,7 +32,6 @@ function Shell() {
   const cls = "body" + (overview ? " overview" : st.inspOn ? "" : " noinsp");
   return (
     <div className="app">
-      <TopBar />
       <Banners />
       <div className={cls}>
         {overview ? <Overview /> : <><List /><Main />{st.inspOn && <Inspector />}</>}

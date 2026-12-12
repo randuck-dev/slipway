@@ -36,32 +36,57 @@ export function baseName(p: string): string {
 /** Done for more than a day (parked). */
 export const STALE = 86400;
 
-export type Kind = "input" | "working" | "done" | "park" | "untracked" | "background";
+export type Kind = "input" | "working" | "done" | "seen" | "park" | "untracked" | "background";
 
-/** What the row shows: parked after a day of waiting for you, a background session without a pane. */
-export function kindOf(s: Pick<Session, "state" | "since" | "background">, now: number): Kind {
+/** What the row shows: parked after a day of waiting for you, done and already looked at ("seen"), a background session without a pane. */
+export function kindOf(s: Pick<Session, "state" | "since" | "background">, now: number, seen = false): Kind {
   if (s.state === "input") return "input";
   if (s.state === "untracked") return "untracked";
   if (s.state === "done" && now - s.since > STALE) return "park";
+  if (s.state === "done" && seen) return "seen";
   if (s.background) return "background";
   return s.state;
 }
 
 export const KIND_WORD: Record<Kind, string> = {
-  input: "needs you", working: "working", done: "your turn", park: "parked", untracked: "untracked", background: "background",
+  input: "needs you", working: "working", done: "your turn", seen: "done", park: "parked", untracked: "untracked", background: "background",
 };
 
 /** Icon and colour class per state: shape as well as colour. */
 export const KIND_IC: Record<Kind, [IconName, string]> = {
-  input: ["bell", "st-input"], working: ["loader", "st-working spin"], done: ["msg", "st-done"],
+  input: ["bell", "st-input"], working: ["loader", "st-working spin"], done: ["msg", "st-done"], seen: ["check", "st-seen"],
   park: ["moon", "st-park"], untracked: ["dashed", "st-untracked"], background: ["layers", "st-background"],
 };
 
+/** Icon, colour class and the long wording per PR kind: each kind has its own shape or colour. */
 export const PR_IC: Record<string, [IconName, string, string]> = {
-  in_review: ["pr_open", "c-ok", "open"], approved: ["pr_open", "c-ok", "approved"],
-  changes_requested: ["pr_open", "c-err", "changes requested"], draft: ["pr_draft", "c-mut", "draft"],
-  merged: ["pr_merged", "c-done", "merged"], closed: ["pr_closed", "c-err", "closed"],
+  in_review: ["pr_open", "c-work", "in review"], approved: ["pr_approved", "c-ok", "approved"],
+  changes_requested: ["pr_changes", "c-err", "changes requested"], draft: ["pr_draft", "c-mut", "draft"],
+  merged: ["pr_merged", "c-done", "merged (landed)"], closed: ["pr_closed", "c-mut", "closed"],
 };
+/** The short word after the PR number in a chip. */
+export const PR_SHORT: Record<string, string> = {
+  in_review: "review", approved: "approved", changes_requested: "changes", draft: "draft", merged: "landed", closed: "closed",
+};
+
+/** What a PR asks of you: act (CI failing, changes requested), ready (approved and not waiting on CI), landed (merged: can be cleaned). */
+export type PrNeed = "act" | "ready" | "landed" | "none";
+export function prNeed(p: Pr | null | undefined): PrNeed {
+  if (!p) return "none";
+  if (p.kind === "merged") return "landed";
+  if (p.kind === "closed") return "none";
+  if (p.kind === "changes_requested" || p.ci === "failing") return "act";
+  if (p.kind === "approved" && p.ci !== "pending") return "ready";
+  return "none";
+}
+/** Sort rank of a PR: what needs action first, no PR last. */
+export function prRank(p: Pr | null | undefined): number {
+  if (!p) return 9;
+  const n = prNeed(p);
+  if (n === "act") return 0;
+  if (n === "ready") return 1;
+  return ({ in_review: 2, draft: 3, merged: 4, closed: 5 } as Record<string, number>)[p.kind] ?? 6;
+}
 export const CI_IC: Record<string, [IconName, string]> = {
   passing: ["ci_pass", "c-ok"], failing: ["ci_fail", "c-err"], pending: ["ci_wait", "c-input"],
 };

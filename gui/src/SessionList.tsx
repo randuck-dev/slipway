@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { useCtl } from "./ctl";
-import { CI_IC, dur, isPermissionPrompt, KIND_IC, PR_IC, prWord } from "./format";
+import { CI_IC, dur, isPermissionPrompt, KIND_IC, PR_IC, PR_SHORT, prWord } from "./format";
 import { Icon } from "./icons";
 import { relNumber, type LRow, type SessionVM } from "./list";
 import type { Worktree } from "./protocol";
@@ -23,8 +23,8 @@ export function PrChip({ w }: { w: Worktree }) {
   const k = PR_IC[p.kind];
   const ci = CI_IC[p.ci];
   return (
-    <span className="chip" title={"PR #" + p.number + ": " + prWord(p)}>
-      {k && <Icon n={k[0]} c={"sm " + k[1]} />}#{p.number}{ci && <Icon n={ci[0]} c={"sm " + ci[1]} />}
+    <span className={"chip pr pr-" + p.kind} title={"PR #" + p.number + ": " + prWord(p)}>
+      {k && <Icon n={k[0]} c={"sm " + k[1]} />}#{p.number}<span className={"prw " + (k?.[1] ?? "")}>{PR_SHORT[p.kind] ?? p.kind}</span>{ci && <Icon n={ci[0]} c={"sm " + ci[1]} />}
     </span>
   );
 }

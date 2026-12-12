@@ -17,13 +17,13 @@ export interface CmdMeta {
   args?: (ctx: CmdCtx, i: number, before: string[]) => Cand[];
 }
 
-const SORTS = ["state", "time", "name", "branch", "repo"];
-const FILTERS = ["all", "input", "done", "working", "idle", "changes"];
+export const SORTS = ["state", "time", "name", "branch", "repo", "pr", "changes", "notes"];
+export const FILTERS = ["all", "input", "done", "working", "idle", "changes", "pr", "ci-failing", "landed"];
 
 export const CMDS: CmdMeta[] = [
   { name: "new", d: "new worktree + session: :new <branch> [repo] [harness]", args: (c, i) => (i === 0 ? [{ v: "<branch>" }] : i === 1 ? c.repos.map((v) => ({ v })) : i === 2 ? c.harnesses.map((v) => ({ v })) : []) },
   { name: "review", d: "review the worktree under the cursor" },
-  { name: "clean", d: "clean up landed work" },
+  { name: "clean", d: "clean up the worktree under the cursor; :clean landed lists every landed one", args: (_c, i) => (i === 0 ? [{ v: "landed", d: "all worktrees whose PR is merged" }] : []) },
   { name: "send", d: "send review notes to the session" },
   { name: "pr", d: "open the pull request" },
   { name: "copynotes", d: "copy the worktree's notes" },
