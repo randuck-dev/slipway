@@ -1,11 +1,14 @@
 // The state of the window and everything that changes it: connection, snapshot, cursor, modes, overlays and the actions
 // behind every key of the key map. Components only read it (useSyncExternalStore) and call its methods.
-import { editKey, parseLine, startCmdState, type CmdCtx, type CmdState, type Prefix } from "./cmdline";
-import { cleanTitle, dur, isPermissionPrompt, KIND_WORD, summarize } from "./format";
+import { editKey, FILTERS, parseLine, SORTS, startCmdState, type CmdCtx, type CmdState, type Prefix } from "./cmdline";
+import { cleanTitle, dur, isPermissionPrompt, KIND_WORD, PR_SHORT, prNeed, summarize } from "./format";
+import { fuzzyScore } from "./fuzzy";
+import { loadSeen, saveSeen, SEEN_AFTER_MS, seenKey, type SeenMap } from "./seen";
+import { notifyOs, setBadge } from "./notify";
 import { fresh, feed, tokenOf, whichKey, type Def, type Pending, type Which, type Zone } from "./keymap";
 import {
-  buildList, locate, nextIndex, ovRows, rowText, type LRow, type ListData, type OvFilter, type OvRow, type OvSortKey, type SessionVM,
-  OV_FILTERS, OV_SORTS, type SortMode,
+  buildList, countLanes, isLandedRow, locate, nextIndex, nextPrTarget, ovRows, rowText, rowWorktree, splitCandidates, type LRow, type ListData, type OvFilter, type OvRow,
+  type OvSortKey, type SessionVM, OV_FILTERS, OV_FIRST_DIR, OV_SORTS, type SortMode,
 } from "./list";
 import { loadMarks, marksOf, renameMarks, saveMarks, setMark, validMark, type Marks } from "./marks";
 import { notesOwner } from "./notes";
@@ -13,7 +16,7 @@ import { applyTheme, AUTO, loadPref, parsePref, resolveTheme, savePref, systemDa
 import {
   AtlasClient, textToBase64, type CleanupPlan, type Note, type Review, type Session, type Snapshot, type Worktree,
 } from "./protocol";
-import { firstCodeLine, flatLines, hunkFrom } from "./reviewlines";
+import { editorLine, firstChange, flatLines, noteLine, rangeOf, startLine, stepChange } from "./reviewlines";
 import { loadSettings, openTransport, openUrl, saveSettings, type Settings } from "./transport";
 
 export type Mode = "NORMAL" | "INSERT" | "COMMAND" | "SEARCH" | "FIND" | "PICK" | "HELP" | "CLEAN" | "CONFIRM" | "SETTINGS";
@@ -22,10 +25,13 @@ export type Overlay =
   | { kind: "find"; q: string; i: number }
   | { kind: "theme"; i: number; orig: string }
   | { kind: "help" }
-  | { kind: "clean"; plan: CleanupPlan; session: string | null; sel: boolean[]; close: boolean; i: number }
+  | { kind: "clean"; plan: CleanupPlan; session: string | null; sel: boolean[]; close: boolean; i: number; owners?: CleanOwner[] }
   | { kind: "pick"; title: string; items: { label: string; hint?: string }[]; i: number; onPick: (i: number) => void }
   | { kind: "confirm"; text: string; yes: string; onYes: () => void }
   | { kind: "settings" };
+
+/** Bulk clean-up (:clean landed): who owns each plan item, so each owner's items are run together. */
+export interface CleanOwner { session: string | null; canClose: boolean }
 
 export interface ReviewState {
   worktree: string;
@@ -34,6 +40,8 @@ export interface ReviewState {
   sid: string | null;
   fi: number;
   li: number;
+  /** Visual selection (V): the line it started on. */
+  anchor: number | null;
   zprev: Zone;
   data: Review | null;
   error: string | null;
@@ -42,7 +50,7 @@ export interface ReviewState {
 
 export interface Toast { title: string; body: string }
 export interface Conn { status: "connecting" | "online" | "offline"; error?: string }
-export interface FindItem { g: string; icon: string; label: string; hint: string; run: () => void; sw?: string[] }
+export interface FindItem { g: string; icon: string; label: string; hint: string; run: () => void; /** ⇧⏎ */ alt?: () => void; sw?: string[] }
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const nowS = () => Math.floor(Date.now() / 1000);
@@ -76,6 +84,8 @@ export interface UI {
   ofilter: OvFilter;
   ocur: number;
   inspOn: boolean;
+  /** The review's session terminal beside the diff (⌃w v in a review). */
+  rvterm: boolean;
   view: "focus" | "overview";
   hist: string[];
   themePref: string;
@@ -110,6 +120,14 @@ export class Controller {
   private wkTimer: ReturnType<typeof setTimeout> | undefined;
   private tickTimer: ReturnType<typeof setInterval> | undefined;
   private lastStates = new Map<string, string>();
+  /** Finished sessions already looked at, persisted (seen.ts). */
+  private seenMap: SeenMap = loadSeen(nowS());
+  private seenSet = new Set(Object.keys(this.seenMap));
+  private seenTimer: ReturnType<typeof setTimeout> | undefined;
+  private seenWatch: string | null = null;
+  private badge = -1;
+  /** The repo a "new worktree in <repo>" entry of the palette asked for, until the :new line ends. */
+  private repoHint: string | null = null;
   private cache: { v: number; data: ListData } | null = null;
   private mq: MediaQueryList | null = null;
 
@@ -119,7 +137,7 @@ export class Controller {
       gfold: {}, group: loadStr("atlas.group") === "repo" ? "repo" : "attention", lsort: "default", marks: loadMarks(), prev: null, msg: null, last: null,
       ov: null, cmd: null, search: { q: "", origin: null }, icur: 0, review: null, osort: ["state", 1], ofilter: "all", ocur: 0,
     // The details panel starts collapsed so the session gets the room; ␣i opens it (remembered).
-      inspOn: loadStr("atlas.insp") === "1", view: "focus", hist: [], themePref: loadPref(), fit: loadStr("atlas.fit") !== "0",
+      inspOn: loadStr("atlas.insp") === "1", rvterm: false, view: "focus", hist: [], themePref: loadPref(), fit: loadStr("atlas.fit") !== "0",
       pend: fresh(), wk: null, toast: null, insEsc: false,
     };
     this.applyPalette(this.st.themePref);
@@ -133,7 +151,32 @@ export class Controller {
     this.version++;
     this.cache = null;
     this.normalize();
+    this.watchSeen();
     for (const l of [...this.listeners]) l();
+  }
+
+  /** A finished session that stays in the main pane for a moment counts as seen: it leaves "your turn" for "Done". */
+  private watchSeen() {
+    const st = this.st;
+    const v = st.view === "focus" && !st.review ? this.selVM() : null;
+    const key = v && v.s.state === "done" && !this.seenSet.has(seenKey(v.s)) ? seenKey(v.s) : null;
+    if (key === this.seenWatch) return;
+    clearTimeout(this.seenTimer);
+    this.seenWatch = key;
+    if (!key) return;
+    this.seenTimer = setTimeout(() => {
+      this.seenWatch = null;
+      const now = this.selVM();
+      const visible = typeof document === "undefined" || document.visibilityState !== "hidden";
+      if (!visible || !now || this.st.view !== "focus" || this.st.review || seenKey(now.s) !== key || now.s.state !== "done") return this.watchSeen();
+      this.markSeen(key);
+    }, SEEN_AFTER_MS);
+  }
+  private markSeen(key: string) {
+    this.seenSet.add(key);
+    this.seenMap[key] = nowS();
+    saveSeen(this.seenMap);
+    this.emit();
   }
 
   // ---- lifecycle and connection -----------------------------------------------------------
@@ -220,13 +263,17 @@ export class Controller {
       for (const a of all) {
         const was = before.get(a.id);
         if (was === a.state || !was) continue;
-        if (a.state === "input") this.toast("needs you · " + cleanTitle(a.title), a.detail || "waiting for input");
-        else if (a.state === "done" && was === "working") this.toast("your turn · " + cleanTitle(a.title), "finished");
+        if (a.state === "input") {
+          this.toast("needs you · " + cleanTitle(a.title), (a.detail || "waiting for input") + " · ]q jumps");
+          if (typeof document !== "undefined" && !document.hasFocus()) notifyOs("needs you · " + cleanTitle(a.title), a.detail || "waiting for input");
+        } else if (a.state === "done" && was === "working") this.toast("your turn · " + cleanTitle(a.title), "finished · ]d jumps");
       }
     }
     this.lastStates = states;
     this.foldOver = {};
     this.emit();
+    const n = this.counts().input;
+    if (n !== this.badge) { this.badge = n; setBadge(n); }
   }
 
   private renameSession(from: string, to: string) {
@@ -282,7 +329,7 @@ export class Controller {
     if (this.cache?.v === this.version) return this.cache.data;
     const empty: Snapshot = { generated: this.now, default_harness: "claude", installed: [], sections: [], repos: [], all_sessions: null, all_sessions_folded: true, messages: [] };
     const data = buildList(this.snap ?? empty, {
-      group: this.st.group, sort: this.st.lsort, gfold: this.st.gfold, now: this.now, extra: this.extras, foldOver: this.foldOver,
+      group: this.st.group, sort: this.st.lsort, gfold: this.st.gfold, now: this.now, extra: this.extras, foldOver: this.foldOver, seen: this.seenSet,
     });
     this.cache = { v: this.version, data };
     return data;
@@ -309,11 +356,8 @@ export class Controller {
     const s = this.selVM();
     return s ? [s.own, ...(s.open ? s.touched : [])] : [];
   }
-  counts() {
-    const c = { input: 0, done: 0, working: 0 };
-    for (const v of this.data().vms) if (v.s.state === "input" || v.s.state === "done" || v.s.state === "working") c[v.s.state]++;
-    return c;
-  }
+  /** The status line's numbers: the same lanes as the list groups, so the counts and the groups agree. */
+  counts() { return countLanes(this.data().vms); }
   ctx(): CmdCtx {
     const d = this.data();
     return {
@@ -381,7 +425,7 @@ export class Controller {
       ...snap, all_sessions_folded: false,
       sections: snap.sections.map((s) => ({ ...s, folded: false })), repos: snap.repos.map((r) => ({ ...r, folded: false })),
     };
-    const rows = buildList(open, { group: this.st.group, sort: this.st.lsort, gfold: { "g:idle": false }, now: this.now, extra: this.extras }).rows;
+    const rows = buildList(open, { group: this.st.group, sort: this.st.lsort, gfold: { "g:idle": false }, now: this.now, extra: this.extras, seen: this.seenSet }).rows;
     const out: string[] = [];
     let r = rows.find((x) => x.k === key);
     while (r && r.parent) { out.push(r.parent); const p: string = r.parent; r = rows.find((x) => x.k === p); }
@@ -404,6 +448,7 @@ export class Controller {
     st.zone = "list";
     st.view = "focus";
     st.review = null;
+    st.rvterm = false;
     this.setCur(k, true);
   }
 
@@ -503,10 +548,13 @@ export class Controller {
       : st.zone === "review" ? this.reviewLines().length - 1 : 1e9;
   }
 
-  zoneOrder(): Zone[] { return ["list", "term", ...(this.st.split ? ["term2" as const] : []), ...(this.st.inspOn ? ["insp" as const] : [])]; }
+  zoneOrder(): Zone[] {
+    if (this.st.review) return this.st.rvterm ? ["review", "term"] : ["review"];
+    return ["list", "term", ...(this.st.split ? ["term2" as const] : []), ...(this.st.inspOn ? ["insp" as const] : [])];
+  }
   focusDir(d: number) {
     const st = this.st;
-    if (st.view === "overview" || st.review) return;
+    if (st.view === "overview" || (st.review && !st.rvterm)) return;
     const z = this.zoneOrder();
     const i = z.indexOf(st.zone);
     st.zone = z[clamp((i < 0 ? 0 : i) + d, 0, z.length - 1)]!;
@@ -527,6 +575,7 @@ export class Controller {
     if (!st.tabs.includes(vm.id)) st.tabs.push(vm.id);
     st.view = "focus";
     st.review = null;
+    st.rvterm = false;
     if (st.split2 === vm.id) st.split2 = st.tabs.find((x) => x !== vm.id) ?? null;
     st.zone = "term";
     if (insert) this.enterInsert(); else this.emit();
@@ -537,10 +586,23 @@ export class Controller {
     if (!pane) return this.say("this session has no pane to type into", "err");
     if (st.zone !== "term2") st.zone = "term";
     st.mode = "INSERT";
-    st.review = null;
+    if (!st.rvterm) st.review = null; // the terminal beside a review keeps the review
     this.emit();
   }
+  /** NORMAL mode, staying in the terminal (⌃[ and ⌃\ ⌃n): j k scroll the pane. */
   leaveInsert() { this.st.mode = "NORMAL"; this.st.insEsc = false; this.emit(); }
+  /** ⌃q: out of INSERT and back to the list, with the cursor on the session (or back in the review beside its terminal). */
+  backToList() {
+    const st = this.st;
+    st.mode = "NORMAL";
+    st.insEsc = false;
+    if (st.review) { st.zone = "review"; return this.emit(); }
+    const id = st.sel;
+    const r = this.curRow();
+    if (id && !((r?.t === "session" || r?.t === "wt") && r.vm.id === id) && this.vm(id)) return this.toRow("session:" + id);
+    st.zone = "list";
+    this.emit();
+  }
   goInsert() {
     const s = this.curSession();
     if (!s) return;
@@ -575,23 +637,46 @@ export class Controller {
     const n = st.tabs[Math.min(i, st.tabs.length - 1)];
     if (n) this.toRow("session:" + n); else this.emit();
   }
+  /** ⌃w v / ⌃w s / :vsplit [name]: without a name, a list asks which session goes in the second pane (the alternate one first). */
   doSplit(kind: "v" | "s", other?: string) {
     const st = this.st;
     if (st.view === "overview") return;
+    if (st.review) return this.reviewTerminal();
     const s = this.selVM();
     if (!s) return this.say("no session to split", "err");
     const d = this.data();
-    let o = other ? d.vms.find((v) => v.name === other) ?? d.vms.find((v) => v.name.toLowerCase().startsWith(other.toLowerCase())) : undefined;
-    if (other && !o) return this.say("no session: " + other, "err");
-    o ??= d.vms.find((v) => v.id !== s.id && st.tabs.includes(v.id) && v.s.pane) ?? d.vms.find((v) => v.id !== s.id && v.s.pane);
-    if (!o) return this.say("no second session to show", "err");
+    if (other) {
+      const o = d.vms.find((v) => v.name === other) ?? d.vms.find((v) => v.name.toLowerCase().startsWith(other.toLowerCase()));
+      if (!o) return this.say("no session: " + other, "err");
+      return this.applySplit(kind, s, o);
+    }
+    const cands = splitCandidates(d.vms, s.id, st.tabs, idOfKey(st.prev));
+    if (!cands.length) return this.say("no second session to show", "err");
+    this.pick("Second pane (" + (kind === "v" ? "vertical" : "horizontal") + " split)", cands.map((v, i) => ({ label: v.name, hint: (i === 0 && v.id === idOfKey(st.prev) ? "alternate · " : "") + KIND_WORD[v.kind] })),
+      (i) => { this.closeOv(); this.applySplit(kind, s, cands[i]!); });
+  }
+  private applySplit(kind: "v" | "s", s: SessionVM, o: SessionVM) {
+    const st = this.st;
     st.split = kind;
     st.split2 = o.id;
     if (!st.tabs.includes(s.id)) st.tabs.push(s.id);
     this.say((kind === "v" ? "vertical" : "horizontal") + " split · second pane shows " + o.name + " · ⌃w l moves there", "ok");
   }
+  /** ⌃w v inside a review: the review session's terminal beside the diff (⌃w c closes it again). */
+  private reviewTerminal() {
+    const st = this.st;
+    const rv = st.review!;
+    const s = rv.sid ? this.vm(rv.sid) : null;
+    if (!s) return this.say("this worktree has no session to show", "err");
+    if (!s.s.pane) return this.say(s.name + " has no pane to show", "err");
+    st.sel = s.id;
+    st.rvterm = !st.rvterm;
+    if (!st.rvterm && st.zone === "term") st.zone = "review";
+    this.say(st.rvterm ? "terminal beside the review · ⌃w l moves there · ⌃w c closes it" : "terminal closed", "ok");
+  }
   closeSplit() {
     const st = this.st;
+    if (st.rvterm) { st.rvterm = false; if (st.mode === "INSERT") st.mode = "NORMAL"; st.zone = "review"; return this.emit(); }
     st.split = null; st.split2 = null;
     if (st.zone === "term2") st.zone = "term";
     this.emit();
@@ -599,24 +684,46 @@ export class Controller {
 
   // ---- jumps and marks -----------------------------------------------------------------------------------------------
 
-  nextState(state: Session["state"], dir: 1 | -1) {
+  /** ]q / [q (needs you) and ]d / [d (your turn: finished, not looked at yet). */
+  nextState(state: "input" | "done", dir: 1 | -1) {
     const rows = this.rows();
     const ci = this.curIdx();
-    const word = KIND_WORD[state === "done" ? "done" : "input"];
-    const hit = (i: number) => { const r = rows[i]; return !!r && r.t === "session" && r.vm.s.state === state; };
+    const word = state === "done" ? "your turn" : "needs you";
+    const ok = (v: SessionVM) => (state === "input" ? v.s.state === "input" : v.kind === "done");
+    const hit = (i: number) => { const r = rows[i]; return !!r && r.t === "session" && ok(r.vm); };
+    const mark = (dir > 0 ? "]" : "[") + " " + word + ": ";
     const i = nextIndex(rows.length, ci, dir, hit);
     if (i === null) {
-      const vms = this.data().vms.filter((v) => v.s.state === state);
-      if (!vms.length) return this.say("no session " + (state === "input" ? "needs you" : "is " + word), "err");
+      const vms = this.data().vms.filter(ok);
+      if (!vms.length) return this.say("no session " + (state === "input" ? "needs you" : "is your turn"), "err");
       const cur = this.st.sel;
       const at = vms.findIndex((v) => v.id === cur);
       const pick = vms[(at + dir + vms.length) % vms.length]!;
       this.toRow("session:" + pick.id);
-      return this.say((dir > 0 ? "]" : "[") + " " + word + ": " + pick.name);
+      return this.say(mark + pick.name);
     }
     const r = rows[i] as Extract<LRow, { t: "session" }>;
     this.toRow(r.k);
-    this.say((dir > 0 ? "]" : "[") + " " + word + ": " + r.vm.name);
+    this.say(mark + r.vm.name);
+  }
+  /** ]p / [p: the next PR that needs action (CI failing or changes requested first, then approved and green). */
+  nextPr(dir: 1 | -1) {
+    const rows = this.rows();
+    const i = nextPrTarget(rows, this.curIdx(), dir);
+    if (i === null) return this.say("no PR needs action", "err");
+    const r = rows[i]!;
+    this.toRow(r.k);
+    const w = rowWorktree(r)!;
+    this.say((dir > 0 ? "]" : "[") + " PR #" + w.pr!.number + " " + (PR_SHORT[w.pr!.kind] ?? w.pr!.kind) + (w.pr!.ci === "failing" ? ", CI failing" : "") + ": " + w.name);
+  }
+  /** ]l / [l: the next landed worktree (its PR is merged). */
+  nextLanded(dir: 1 | -1) {
+    const rows = this.rows();
+    const i = nextIndex(rows.length, this.curIdx(), dir, (j) => isLandedRow(rows[j]!));
+    if (i === null) return this.say("nothing has landed", "err");
+    const r = rows[i]!;
+    this.toRow(r.k);
+    this.say((dir > 0 ? "]" : "[") + " landed: " + rowWorktree(r)!.name + " · ␣x cleans up");
   }
   setMarkHere(letter: string) {
     if (!validMark(letter)) return this.say("mark: a-z", "err");
@@ -724,32 +831,48 @@ export class Controller {
     this.connect();
   }
 
+  /** The palette (␣f): every word of the query matches in any order, loosely; sessions that need you come first, then the best match. */
   findItems(q: string): FindItem[] {
-    const ql = q.toLowerCase();
-    const m = (t: string) => !ql || t.toLowerCase().includes(ql);
     const out: FindItem[] = [];
     const d = this.data();
-    let n = 0;
-    for (const v of d.vms) {
-      if (n >= 40) break;
-      if (m(v.name + " " + v.branch + " " + (v.repo ?? ""))) { n++; out.push({ g: "Sessions", icon: "session", label: v.name, hint: KIND_WORD[v.kind] + " · " + dur(this.now - v.s.since), run: () => this.toRow("session:" + v.id) }); }
+    const rank = <T,>(xs: { item: T; text: string; first?: boolean }[], max: number): T[] =>
+      xs.map((x, i) => ({ x, i, s: fuzzyScore(q, x.text) }))
+        .filter((e): e is { x: typeof e.x; i: number; s: number } => e.s !== null)
+        .sort((a, b) => Number(!!b.x.first) - Number(!!a.x.first) || b.s - a.s || a.i - b.i)
+        .slice(0, max).map((e) => e.x.item);
+    for (const v of rank(d.vms.map((v) => ({ item: v, first: v.s.state === "input", text: v.name + " " + v.branch + " " + (v.repo ?? "") + " " + KIND_WORD[v.kind] + prWords(v.own) })), 40)) {
+      out.push({ g: "Sessions", icon: "session", label: v.name, hint: KIND_WORD[v.kind] + " · " + dur(this.now - v.s.since), run: () => this.toRow("session:" + v.id), alt: () => { this.toRow("session:" + v.id); this.openSession(this.vm(v.id), true); } });
     }
-    n = 0;
     const seen = new Set<string>();
-    const wts: { w: Worktree; key: string }[] = [
-      ...d.idle.map((i) => ({ w: i.w, key: "idle:" + i.w.path })),
-      ...d.vms.flatMap((v) => v.touched.map((w) => ({ w, key: "wt:" + v.id + ":" + w.path }))),
-    ];
-    for (const { w, key } of wts) {
-      if (n >= 40) break;
-      if (seen.has(w.path) || !m(w.name + " " + (w.branch ?? ""))) continue;
-      seen.add(w.path); n++;
-      out.push({ g: "Worktrees", icon: "folder", label: w.name, hint: w.branch ?? "", run: () => this.toRow(key) });
+    const wts: { w: Worktree; key: string; idle: boolean }[] = [
+      ...d.idle.map((i) => ({ w: i.w, key: "idle:" + i.w.path, idle: true })),
+      ...d.vms.flatMap((v) => v.touched.map((w) => ({ w, key: "wt:" + v.id + ":" + w.path, idle: false }))),
+    ].filter((x) => !seen.has(x.w.path) && !!seen.add(x.w.path));
+    for (const x of rank(wts.map((x) => ({ item: x, text: x.w.name + " " + (x.w.branch ?? "") + prWords(x.w) })), 40)) {
+      out.push({ g: "Worktrees", icon: "folder", label: x.w.name, hint: (x.idle ? "idle · ⇧⏎ continues · " : "") + (x.w.branch ?? ""), run: () => this.toRow(x.key), alt: x.idle ? () => this.continueIdle(x.w) : undefined });
+    }
+    if (q.trim()) {
+      for (const x of rank(wts.filter((x) => x.idle).map((x) => ({ item: x, text: "continue " + x.w.name + " " + (x.w.branch ?? "") })), 10)) {
+        out.push({ g: "Actions", icon: "term", label: "continue " + x.w.name, hint: "idle worktree · starts its session", run: () => this.continueIdle(x.w) });
+      }
+      for (const r of rank((this.snap?.repos ?? []).filter((r) => r.root).map((r) => ({ item: r, text: "new worktree in " + r.name })), 10)) {
+        out.push({ g: "Actions", icon: "term", label: "new worktree in " + r.name, hint: "repo · asks for a branch name", run: () => this.newWorktreeIn(r.root!, r.name) });
+      }
     }
     for (const [nm, c] of [["review", "review"], ["clean", "clean up"], ["send", "send notes"], ["overview", "overview"], ["colorscheme", "colorscheme"], ["help", "key map"], ["all", "all sessions"], ["refresh", "refresh"], ["connect", "connection"]]) {
-      if (m(nm! + " " + c!)) out.push({ g: "Commands", icon: "term", label: ":" + nm, hint: c!, run: () => this.runCmd(nm!) });
+      if (fuzzyScore(q, nm! + " " + c!) !== null) out.push({ g: "Commands", icon: "term", label: ":" + nm, hint: c!, run: () => this.runCmd(nm!) });
     }
     return out;
+  }
+  private continueIdle(w: Worktree) {
+    this.say("continuing " + w.name + " in the background", "ok");
+    this.startWorktree(w.path, null);
+  }
+  /** "new worktree in <repo>" from the palette: the :new line opens, the branch name is all that's left to type. */
+  private newWorktreeIn(root: string, name: string) {
+    this.repoHint = root;
+    this.startCmd(":", "new ");
+    this.say("new worktree in " + name + ": type the branch name", "ok");
   }
 
   // ---- review -----------------------------------------------------------------------------------------------------------------------
@@ -776,20 +899,36 @@ export class Controller {
   doReview(t = this.reviewTarget()) {
     if (!t) return this.say("nothing to review here", "err");
     const st = this.st;
-    const rv: ReviewState = { worktree: t.w.path, owner: t.owner, name: t.w.name, sid: t.sid, fi: 0, li: 0, zprev: st.zone === "review" ? "list" : st.zone, data: null, error: null, notes: [] };
+    const rv: ReviewState = { worktree: t.w.path, owner: t.owner, name: t.w.name, sid: t.sid, fi: 0, li: 0, anchor: null, zprev: st.zone === "review" ? "list" : st.zone, data: null, error: null, notes: [] };
     st.review = rv;
+    st.rvterm = false;
     st.zone = "review";
     st.mode = "NORMAL";
     st.view = "focus";
+    if (t.sid && this.vm(t.sid)) st.sel = t.sid; // the terminal beside the review (⌃w v) shows this session
     this.emit();
-    void this.call<Review>({ method: "review", params: { worktree: rv.worktree, owner: rv.owner } }).then((r) => {
-      if (st.review !== rv) return;
-      if (!r) { rv.error = "the review could not be loaded"; this.emit(); return; }
-      rv.data = { ...r, files: Array.isArray(r.files) ? r.files : [] };
-      rv.notes = Array.isArray(r.notes) ? r.notes : [];
-      rv.li = firstCodeLine(flatLines(rv.data.files[0]));
-      this.emit();
-    });
+    void this.loadReview(rv, true);
+  }
+  /** Fetches the diff; the cursor starts on the first changed line (`first`) or stays where it was (reload). */
+  private async loadReview(rv: ReviewState, first: boolean) {
+    const st = this.st;
+    const r = await this.call<Review>({ method: "review", params: { worktree: rv.worktree, owner: rv.owner } });
+    if (st.review !== rv) return;
+    if (!r) { if (first) rv.error = "the review could not be loaded"; this.emit(); return; }
+    rv.data = { ...r, files: Array.isArray(r.files) ? r.files : [] };
+    rv.notes = Array.isArray(r.notes) ? r.notes : [];
+    rv.anchor = null;
+    if (first) { rv.fi = 0; rv.li = startLine(flatLines(rv.data.files[0])); }
+    else {
+      rv.fi = clamp(rv.fi, 0, Math.max(0, rv.data.files.length - 1));
+      rv.li = clamp(rv.li, 0, Math.max(0, flatLines(rv.data.files[rv.fi]).length - 1));
+      this.say("review reloaded · " + rv.data.files.length + " files", "ok");
+    }
+    this.emit();
+  }
+  reloadReview() {
+    const rv = this.st.review;
+    if (rv) void this.loadReview(rv, false);
   }
   private async loadReviewNotes(rv: ReviewState) {
     if (!this.client) return;
@@ -802,6 +941,8 @@ export class Controller {
     const st = this.st;
     const z = st.review?.zprev ?? "list";
     st.review = null;
+    st.rvterm = false;
+    if (st.mode === "INSERT") st.mode = "NORMAL";
     st.zone = z === "review" || (z === "term2" && !st.split) ? "list" : z;
     this.emit();
   }
@@ -810,33 +951,84 @@ export class Controller {
     const n = rv?.data?.files.length ?? 0;
     if (!rv || !n) return;
     rv.fi = clamp(rv.fi + d, 0, n - 1);
-    rv.li = firstCodeLine(flatLines(rv.data!.files[rv.fi]));
+    rv.li = startLine(flatLines(rv.data!.files[rv.fi]));
+    rv.anchor = null;
     this.emit();
   }
+  /** ]c / [c: the first changed line of the next / previous hunk, on into the next / previous file. */
   reviewHunk(d: 1 | -1) {
     const rv = this.st.review;
-    if (!rv) return;
-    rv.li = hunkFrom(this.reviewLines(), rv.li, d);
+    if (!rv?.data) return;
+    const step = stepChange(rv.data.files, rv.fi, rv.li, d);
+    if (!step) return this.say(d > 0 ? "last change" : "first change");
+    rv.fi = step.fi;
+    rv.li = step.li;
+    if (step.crossed) this.say("file " + (step.fi + 1) + "/" + rv.data.files.length + " · " + rv.data.files[step.fi]!.path);
+    else this.emit();
+  }
+  /** V: starts or ends the selection of a range of lines. */
+  reviewVisual() {
+    const rv = this.st.review;
+    if (!rv?.data) return;
+    rv.anchor = rv.anchor === null ? rv.li : null;
     this.emit();
   }
   startNote() {
     const rv = this.st.review;
-    const l = this.reviewLines()[rv?.li ?? 0];
-    if (!rv?.data || !l || l.no === null) return this.say("put the cursor on a code line first", "err");
+    if (!rv?.data) return;
+    const lines = this.reviewLines();
+    if (rv.anchor !== null) {
+      if (!rangeOf(lines, rv.anchor, rv.li)) return this.say("no code line in the selection", "err");
+      return this.startCmd("note");
+    }
+    const at = noteLine(lines, rv.li);
+    if (at === null) return this.say("put the cursor on a code line first", "err");
+    rv.li = at; // a hunk header notes the hunk's first changed line
     this.startCmd("note");
   }
   private async addNote(text: string) {
     const rv = this.st.review;
-    const l = this.reviewLines()[rv?.li ?? 0];
+    const lines = this.reviewLines();
+    const l = lines[rv?.li ?? 0];
     const f = rv?.data?.files[rv.fi];
-    if (!rv || !f || !l || l.no === null || !text.trim()) return;
-    const note: Note = { worktree: rv.worktree, file: f.path, start: l.no, end: l.no, text: text.trim() };
+    if (!rv || !f || !l || !text.trim()) return;
+    const range = rv.anchor !== null ? rangeOf(lines, rv.anchor, rv.li) : l.no !== null ? { start: l.no, end: l.no } : null;
+    if (!range) return;
+    const note: Note = { worktree: rv.worktree, file: f.path, start: range.start, end: range.end, text: text.trim() };
     const r = await this.call({ method: "add_note", params: { owner: rv.owner, ...note } });
     if (r === undefined) return;
-    rv.notes = [...rv.notes, note];
+    rv.anchor = null;
     delete this.notes[rv.owner];
-    this.say("note added · " + rv.notes.length + " pending on this worktree · ␣s sends", "ok");
+    // Count what the server holds for this session, not just what this view knew.
+    const all = await this.call<Note[]>({ method: "notes", params: { owner: rv.owner } });
+    if (all) rv.notes = all.filter((x) => x.worktree === rv.worktree);
+    else rv.notes = [...rv.notes, note];
+    const total = all ? all.length : rv.notes.length;
+    this.say("note added · " + total + " pending" + (total !== rv.notes.length ? " (" + rv.notes.length + " on this worktree)" : "") + " · ␣s sends", "ok");
     void this.refetch();
+  }
+  /** e: open the file at the cursor line in the editor (a tmux window); from a worktree row, its first changed file. */
+  async editHere() {
+    const st = this.st;
+    const rv = st.review;
+    let worktree: string, file: string, line: number;
+    if (st.zone === "review" && rv?.data) {
+      const f = rv.data.files[rv.fi];
+      if (!f) return this.say("no file here", "err");
+      worktree = rv.worktree; file = f.path; line = editorLine(this.reviewLines(), rv.li);
+    } else {
+      const t = this.reviewTarget();
+      if (!t) return this.say("no worktree here", "err");
+      const r = await this.call<Review>({ method: "review", params: { worktree: t.w.path, owner: t.owner } });
+      if (!r) return;
+      const files = Array.isArray(r.files) ? r.files : [];
+      const f = files.find((x) => firstChange(flatLines(x)) !== null) ?? files[0];
+      if (!f) return this.say("nothing changed in " + t.w.name, "err");
+      const lines = flatLines(f);
+      worktree = t.w.path; file = f.path; line = editorLine(lines, startLine(lines));
+    }
+    const a = await this.call({ method: "open_file", params: { worktree, file, line, client: null } });
+    if (a !== undefined) this.say("opened " + file + ":" + line + " in the editor (tmux window)", "ok");
   }
 
   // ---- actions on the server -----------------------------------------------------------------------------------------------------------
@@ -882,10 +1074,69 @@ export class Controller {
     st.mode = "CLEAN";
     this.emit();
   }
+  /** :clean landed — every worktree whose PR is merged, in one list. One cleanup_plan per candidate (client side; a bulk request on the server would be one call). */
+  async cleanLanded() {
+    const st = this.st;
+    const d = this.data();
+    const cands = new Map<string, { session: string | null; worktree: string | null }>();
+    for (const v of d.vms) if (prNeed(v.own.pr) === "landed" && !v.id.startsWith("pane:")) cands.set("session:" + v.id, { session: v.id, worktree: null });
+    for (const i of d.idle) if (prNeed(i.w.pr) === "landed") cands.set("idle:" + i.w.path, { session: null, worktree: i.w.path });
+    if (!cands.size) return this.say("nothing has landed", "err");
+    this.say("planning the clean-up of " + cands.size + " landed worktrees …");
+    const list = [...cands.values()];
+    const plans: ({ c: (typeof list)[number]; plan: CleanupPlan } | null)[] = new Array(list.length).fill(null);
+    let next = 0;
+    const work = async () => {
+      while (next < list.length) {
+        const i = next++;
+        const plan = await this.call<CleanupPlan>({ method: "cleanup_plan", params: list[i]! });
+        if (plan && plan.items.length) plans[i] = { c: list[i]!, plan }; // non-removable ones stay, with their reasons
+      }
+    };
+    await Promise.all([work(), work(), work(), work()]);
+    const items: CleanupPlan["items"] = [];
+    const owners: CleanOwner[] = [];
+    const have = new Set<string>();
+    for (const p of plans) {
+      if (!p) continue;
+      for (const it of p.plan.items) {
+        if (have.has(it.worktree)) continue;
+        have.add(it.worktree);
+        items.push(it);
+        owners.push({ session: p.c.session, canClose: p.plan.can_close_session });
+      }
+    }
+    if (!items.length) return this.say("nothing to clean up");
+    st.msg = null;
+    const canClose = owners.some((o) => o.canClose);
+    st.ov = { kind: "clean", plan: { items, can_close_session: canClose, nothing: null }, session: null, sel: items.map((i) => i.removable), close: canClose, i: 0, owners };
+    st.mode = "CLEAN";
+    this.emit();
+  }
   private async runClean(o: Extract<Overlay, { kind: "clean" }>) {
+    this.closeOv();
+    if (o.owners) {
+      // by owner: each session's worktrees together, closing the session first when asked
+      const groups = new Map<string, { session: string | null; canClose: boolean; worktrees: string[] }>();
+      o.plan.items.forEach((it, i) => {
+        if (!o.sel[i]) return;
+        const ow = o.owners![i]!;
+        const key = ow.session ?? "wt:" + it.worktree;
+        const g = groups.get(key) ?? { session: ow.session, canClose: ow.canClose, worktrees: [] };
+        g.worktrees.push(it.worktree);
+        groups.set(key, g);
+      });
+      let n = 0;
+      for (const g of groups.values()) {
+        const a = await this.call({ method: "cleanup_run", params: { session: g.session, worktrees: g.worktrees, close_session: o.close && !!g.session && g.canClose } });
+        if (a !== undefined) n += g.worktrees.length;
+      }
+      this.say("cleaned up " + n + " landed worktree" + (n === 1 ? "" : "s"), n ? "ok" : "err");
+      void this.refetch();
+      return;
+    }
     const worktrees = o.plan.items.filter((_, i) => o.sel[i]).map((i) => i.worktree);
     const close = o.close && !!o.session && o.plan.can_close_session;
-    this.closeOv();
     const a = await this.call({ method: "cleanup_run", params: { session: o.session, worktrees, close_session: close } });
     if (a !== undefined) this.say(summarize(a, "cleaned up"), "ok");
     void this.refetch();
@@ -898,6 +1149,13 @@ export class Controller {
     const d = (s.s.detail ?? "").trim();
     if (!s.s.pane || s.s.harness !== "claude" || !isPermissionPrompt(d)) {
       return this.say("not a permission prompt I know (" + (d || "no detail") + ") · ⏎ opens " + s.name + " to answer it yourself", "err");
+    }
+    // Only answer what is on screen: otherwise show the session first, so the prompt can be read before it is answered.
+    const st = this.st;
+    const shown = st.view === "focus" && (!st.review || st.rvterm) && (st.sel === s.id || (st.split !== null && st.split2 === s.id));
+    if (!shown) {
+      this.toRow("session:" + s.id);
+      return this.say(s.name + ": " + d + " · " + (yes ? "gy" : "gn") + " again to answer", "ok");
     }
     const data = yes ? KEYS.yes : KEYS.no;
     void this.call({ method: "keys", params: { pane: s.s.pane, data: textToBase64(data) } }).then((r) => {
@@ -923,6 +1181,7 @@ export class Controller {
     this.createWorktree(branch, repo, harness);
   }
   private contextRepo(): string | null {
+    if (this.repoHint) return this.repoHint;
     const r = this.curRow();
     const s = this.curSession();
     if (this.st.zone === "list" && r) {
@@ -977,7 +1236,7 @@ export class Controller {
     if (pfx === "/") st.search.origin = st.zone === "ov" ? st.ocur : st.cur;
     this.emit();
   }
-  private endCmd() { this.st.cmd = null; this.st.mode = "NORMAL"; this.emit(); }
+  private endCmd(keepHint = false) { this.st.cmd = null; this.st.mode = "NORMAL"; if (!keepHint) this.repoHint = null; this.emit(); }
 
   cmdKey(t: string) {
     const st = this.st;
@@ -988,7 +1247,7 @@ export class Controller {
     }
     if (t === "CR") {
       const txt = c.text;
-      if (c.pfx === ":") { if (txt.trim()) st.hist = [txt, ...st.hist.filter((h) => h !== txt)].slice(0, 50); this.endCmd(); this.runCmd(txt); }
+      if (c.pfx === ":") { if (txt.trim()) st.hist = [txt, ...st.hist.filter((h) => h !== txt)].slice(0, 50); this.endCmd(true); this.runCmd(txt); this.repoHint = null; }
       else if (c.pfx === "/") { st.search.q = txt; this.endCmd(); if (txt) this.say("/" + txt); }
       else { this.endCmd(); void this.addNote(txt); }
       return;
@@ -1009,7 +1268,7 @@ export class Controller {
     switch (p.cmd.name) {
       case "new": return a[0] ? this.newWorktree(a[0], a[1], a[2] ?? null) : this.startCmd(":", "new ");
       case "review": return this.doReview();
-      case "clean": return void this.doClean();
+      case "clean": return a[0] === "landed" ? void this.cleanLanded() : void this.doClean();
       case "send": return this.doSend();
       case "pr": return this.doPR();
       case "copynotes": return void this.copyNotes();
@@ -1033,15 +1292,17 @@ export class Controller {
         return this.confirm('Delete section "' + a[0] + '"? Its sessions go back to their repos.', "Delete", () => { this.closeOv(); void this.call({ method: "section_delete", params: { name: a[0]! } }).then(() => this.refetch()); });
       case "sort": {
         const k = a[0] ?? "state";
-        if (!["state", "time", "name", "branch", "repo"].includes(k)) return this.say("sort: state, time, name, branch or repo", "err");
-        st.lsort = k === "state" ? "default" : k === "repo" ? "branch" : (k as SortMode);
-        st.osort = [k === "time" ? "since" : (k as OvSortKey), 1];
+        if (!SORTS.includes(k)) return this.say("sort: " + SORTS.join(", "), "err");
+        const lm: Partial<Record<string, SortMode>> = { state: "default", repo: "branch", time: "time", name: "name", branch: "branch", pr: "pr", changes: "changes" };
+        if (lm[k]) st.lsort = lm[k]!;
+        const ok: OvSortKey = k === "time" ? "since" : k === "changes" ? "ch" : (k as OvSortKey);
+        st.osort = [ok, OV_FIRST_DIR[ok] ?? 1];
         this.say("sort " + k, "ok");
         return;
       }
       case "filter": {
         const f = (a[0] ?? "all") as OvFilter;
-        if (!OV_FILTERS.includes(f)) return this.say("filter: " + OV_FILTERS.join(", "), "err");
+        if (!OV_FILTERS.includes(f) || !FILTERS.includes(f)) return this.say("filter: " + OV_FILTERS.join(", "), "err");
         st.ofilter = f; st.ocur = 0;
         return this.say("filter " + f, "ok");
       }
@@ -1116,7 +1377,7 @@ export class Controller {
   toggleOv() {
     const st = this.st;
     if (st.view === "overview") { st.view = "focus"; st.zone = "list"; }
-    else { st.view = "overview"; st.zone = "ov"; st.review = null; st.mode = "NORMAL"; }
+    else { st.view = "overview"; st.zone = "ov"; st.review = null; st.rvterm = false; st.mode = "NORMAL"; }
     this.emit();
   }
   openOvRow() {
@@ -1127,7 +1388,7 @@ export class Controller {
   }
   sortOvBy(k: OvSortKey) {
     const st = this.st;
-    st.osort = st.osort[0] === k ? [k, st.osort[1] === 1 ? -1 : 1] : [k, 1];
+    st.osort = st.osort[0] === k ? [k, st.osort[1] === 1 ? -1 : 1] : [k, OV_FIRST_DIR[k] ?? 1];
     this.emit();
   }
 
@@ -1145,11 +1406,12 @@ export class Controller {
     return true;
   }
 
-  /** The keys INSERT mode keeps for itself: ⌃q and ⌃[ leave, ⌃\ ⌃n leaves too. Everything else is the session's. */
+  /** The keys INSERT mode keeps for itself: ⌃q goes back to the list, ⌃[ and ⌃\ ⌃n leave INSERT but stay in the terminal. Everything else is the session's. */
   insertKey(t: string, e: { ctrlKey?: boolean; key: string }): boolean {
     const st = this.st;
     if (st.insEsc) { st.insEsc = false; if (t === "C-n") { this.leaveInsert(); return true; } }
-    if (t === "C-q" || (e.ctrlKey && e.key === "[")) { this.leaveInsert(); return true; }
+    if (t === "C-q") { this.backToList(); return true; }
+    if (e.ctrlKey && e.key === "[") { this.leaveInsert(); return true; }
     if (t === "C-\\") { st.insEsc = true; return true; }
     return false;
   }
@@ -1166,7 +1428,7 @@ export class Controller {
     const st = this.st;
     clearTimeout(this.wkTimer);
     if (st.wk) st.wk = null;
-    if (t === "Esc") { st.pend = fresh(); st.search.q = ""; st.msg = null; this.emit(); return; }
+    if (t === "Esc") { st.pend = fresh(); st.search.q = ""; st.msg = null; if (st.review) st.review.anchor = null; this.emit(); return; }
     const r = feed(st.pend, t, st.zone);
     st.pend = r.p;
     if (r.type === "run") {
@@ -1197,7 +1459,9 @@ export class Controller {
       case "split_s": return this.doSplit("s");
       case "split_v": return this.doSplit("v");
       case "close_split": return this.closeSplit();
-      case "only": st.split = null; st.split2 = null; st.inspOn = false; st.zone = "term"; return this.emit();
+      case "only":
+        if (st.review) { st.rvterm = false; if (st.mode === "INSERT") st.mode = "NORMAL"; st.zone = "review"; return this.emit(); }
+        st.split = null; st.split2 = null; st.inspOn = false; st.zone = "term"; return this.emit();
       case "insert": return this.goInsert();
       case "cr_list": return this.openRow();
       case "cr_term": return this.enterInsert();
@@ -1217,6 +1481,13 @@ export class Controller {
       case "prev_input": return this.nextState("input", -1);
       case "next_done": return this.nextState("done", 1);
       case "prev_done": return this.nextState("done", -1);
+      case "next_pr": return this.nextPr(1);
+      case "prev_pr": return this.nextPr(-1);
+      case "next_landed": return this.nextLanded(1);
+      case "prev_landed": return this.nextLanded(-1);
+      case "edit": return void this.editHere();
+      case "rv_visual": return this.reviewVisual();
+      case "rv_reload": return this.reloadReview();
       case "mark": return this.setMarkHere(a);
       case "goto_mark": return this.gotoMark(a);
       case "jump_back": if (!st.prev) return this.say("no previous position", "err"); return this.toRow(st.prev);
@@ -1227,7 +1498,7 @@ export class Controller {
       case "refresh": return this.runCmd("refresh");
       case "repeat": if (!st.last) return this.say("nothing to repeat", "err"); return this.act(st.last.def.id, st.last.n, st.last.a);
       case "undo": return this.doUndo();
-      case "ov_sort": { const i = OV_SORTS.indexOf(st.osort[0]); st.osort = [OV_SORTS[(i + 1) % OV_SORTS.length]!, 1]; return; }
+      case "ov_sort": { const i = OV_SORTS.indexOf(st.osort[0]); const k = OV_SORTS[(i + 1) % OV_SORTS.length]!; st.osort = [k, OV_FIRST_DIR[k] ?? 1]; return; }
       case "ov_filter": st.ofilter = OV_FILTERS[(OV_FILTERS.indexOf(st.ofilter) + 1) % OV_FILTERS.length]!; st.ocur = 0; return;
       case "ov_back": return this.toggleOv();
       case "rv_next_file": return this.reviewFile(1);
@@ -1286,7 +1557,7 @@ export class Controller {
         if (isDown) o.i = Math.min(o.i + 1, o.plan.items.length - 1);
         else if (isUp) o.i = Math.max(o.i - 1, 0);
         else if (t === "Space") { if (o.plan.items[o.i]?.removable) o.sel[o.i] = !o.sel[o.i]; }
-        else if (t === "c") { if (o.plan.can_close_session && o.session) o.close = !o.close; }
+        else if (t === "c") { if (o.plan.can_close_session && (o.session || o.owners)) o.close = !o.close; }
         else if (t === "CR") { void this.runClean(o); return; }
         return this.emit();
       }
@@ -1311,7 +1582,7 @@ export class Controller {
         const items = this.findItems(o.q);
         if (t === "C-n" || t === "Down") o.i = Math.min(o.i + 1, items.length - 1);
         else if (t === "C-p" || t === "Up") o.i = Math.max(o.i - 1, 0);
-        else if (t === "CR") { const it = items[o.i]; st.ov = null; st.mode = "NORMAL"; this.emit(); it?.run(); return; }
+        else if (t === "CR" || t === "S-CR") { const it = items[o.i]; st.ov = null; st.mode = "NORMAL"; this.emit(); (t === "S-CR" && it?.alt ? it.alt : it?.run)?.call(it); return; }
         else if (t === "BS") { o.q = o.q.slice(0, -1); o.i = 0; }
         else if (t === "C-u") { o.q = ""; o.i = 0; }
         else if (t === "Space") { o.q += " "; o.i = 0; }
@@ -1326,3 +1597,13 @@ export const themeItems = (): string[] => [AUTO, ...THEME_NAMES];
 
 function loadStr(k: string): string | null { try { return localStorage.getItem(k); } catch { return null; } }
 function saveStr(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* private mode */ } }
+
+/** The session an alternate-file key ('' / st.prev) points at: "session:<id>" or "wt:<id>:<path>". */
+function idOfKey(k: string | null): string | null {
+  if (!k) return null;
+  if (k.startsWith("session:")) return k.slice(8);
+  if (k.startsWith("wt:")) return k.split(":")[1] ?? null;
+  return null;
+}
+
+const prWords = (w: Worktree): string => (w.pr ? " #" + w.pr.number + " " + (PR_SHORT[w.pr.kind] ?? w.pr.kind) : "");

@@ -173,6 +173,7 @@ export type Call =
     }
   | { method: "review"; params: { worktree: string; owner: string | null } }
   | { method: "side_by_side"; params: { worktree: string; client: string | null } }
+  | { method: "open_file"; params: { worktree: string; file: string; line: number; client: string | null } }
   | {
       method: "add_note";
       params: { owner: string; worktree: string; file: string; start: number; end: number; text: string };

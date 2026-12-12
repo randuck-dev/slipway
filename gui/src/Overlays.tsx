@@ -74,6 +74,11 @@ export function Overlays() {
             <div className="q"><Icon n="book" /><b>Key map</b><span className="mut">q or ⎋ closes · j k scrolls</span></div>
             <div className="helpg">
               {Object.keys(g).map((n) => <div key={n}><h5>{n}</h5>{g[n]!.map((k, i) => <div className="e" key={i}><kbd>{k.keys}</kbd><span className="sub">{k.desc}</span></div>)}</div>)}
+              <div><h5>INSERT mode</h5>
+                <div className="e"><kbd>⌃q</kbd><span className="sub">back to the list, cursor on the session (beside a review: back to the review)</span></div>
+                <div className="e"><kbd>⌃\ ⌃n</kbd><span className="sub">NORMAL mode inside the terminal (j k scroll the pane); ⌃[ does the same</span></div>
+                <div className="e"><kbd>⎋</kbd><span className="sub">goes to the session (not the app)</span></div>
+              </div>
               <div><h5>command line ( : )</h5>{CMDS.map((c) => <div className="e" key={c.name}><kbd>:{c.name}</kbd><span className="sub">{c.d}</span></div>)}</div>
             </div>
           </div>
@@ -92,7 +97,7 @@ export function Overlays() {
     case "clean":
       return (
         <Scrim><div className="pal">
-          <div className="q"><Icon n="trash" /><b>Clean up</b><span className="mut">worktrees whose work has landed</span></div>
+          <div className="q"><Icon n="trash" /><b>Clean up</b><span className="mut">{o.owners ? o.plan.items.length + (o.plan.items.length === 1 ? " worktree" : " worktrees") + " whose work has landed" : "worktrees whose work has landed"}</span></div>
           <div className="res">
             {o.plan.items.map((x, i) => (
               <div key={x.worktree} className={"it" + (i === o.i ? " on" : "")} title={x.worktree}>
@@ -100,7 +105,7 @@ export function Overlays() {
                 <span>{baseName(x.worktree)}</span><span className="hint">{x.how} · {x.reason}</span>
               </div>
             ))}
-            {o.session && o.plan.can_close_session && <div className="it"><Icon n={o.close ? "check" : "dashed"} c={o.close ? "c-ok" : "c-mut"} /><span>close the session first</span><span className="hint"><kbd>c</kbd> toggles</span></div>}
+            {(o.session || o.owners) && o.plan.can_close_session && <div className="it"><Icon n={o.close ? "check" : "dashed"} c={o.close ? "c-ok" : "c-mut"} /><span>close the session first</span><span className="hint"><kbd>c</kbd> toggles</span></div>}
           </div>
           <div className="foot"><span><kbd>j</kbd><kbd>k</kbd> move</span><span><kbd>␣</kbd> toggle</span><span><kbd>⏎</kbd> clean up selected</span><span><kbd>⎋</kbd> cancel</span></div>
         </div></Scrim>
@@ -122,7 +127,8 @@ export function Overlays() {
     case "find": {
       const items = ctl.findItems(o.q);
       return <Palette icon="search" head={<><span>{o.q}</span><span className="caret" /></>} i={Math.min(o.i, Math.max(0, items.length - 1))}
-        rows={items.map((it) => ({ g: it.g, node: <><Icon n={FIND_ICON[it.icon] ?? "term"} c="c-mut" /><span>{it.label}</span><span className="hint">{it.hint}</span></> }))} />;
+        rows={items.map((it) => ({ g: it.g, node: <><Icon n={FIND_ICON[it.icon] ?? "term"} c="c-mut" /><span>{it.label}</span><span className="hint">{it.hint}</span></> }))}
+        foot={<><span><kbd>⌃n</kbd><kbd>⌃p</kbd> move</span><span><kbd>⏎</kbd> go to it</span><span><kbd>⇧⏎</kbd> go and type (continue an idle worktree)</span><span><kbd>⎋</kbd> close</span></>} />;
     }
   }
 }

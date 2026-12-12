@@ -67,6 +67,25 @@ describe("dispatcher", () => {
   });
 });
 
+describe("PR and review keys", () => {
+  const id = (seq: string, z: Zone = "list") => (run(seq, z) as { def: { id: string } }).def.id;
+  test("]p [p ]l [l work everywhere", () => {
+    for (const z of ["list", "term", "ov", "review", "insp"] as Zone[]) {
+      expect([id("] p", z), id("[ p", z), id("] l", z), id("[ l", z)]).toEqual(["next_pr", "prev_pr", "next_landed", "prev_landed"]);
+    }
+  });
+  test("e opens the editor from a review, a worktree row, the inspector and the overview", () => {
+    for (const z of ["review", "list", "insp", "ov"] as Zone[]) expect(id("e", z)).toBe("edit");
+    expect(run("e", "term").type).toBe("none");
+  });
+  test("V and r are review keys only", () => {
+    expect(id("V", "review")).toBe("rv_visual");
+    expect(id("r", "review")).toBe("rv_reload");
+    expect(run("V", "list").type).toBe("none");
+    expect(run("r", "list").type).toBe("none");
+  });
+});
+
 describe("which-key", () => {
   test("lists what follows the leader", () => {
     const r = run("Space");
@@ -95,6 +114,8 @@ describe("tokens", () => {
     expect(tokenOf({ key: "K", metaKey: true })).toBe("M-k");
     expect(tokenOf({ key: " " })).toBe("Space");
     expect(tokenOf({ key: "Enter" })).toBe("CR");
+    expect(tokenOf({ key: "Enter", shiftKey: true })).toBe("S-CR");
+    expect(disp("S-CR")).toBe("⇧⏎");
     expect(tokenOf({ key: "Tab", shiftKey: true })).toBe("S-Tab");
     expect(tokenOf({ key: "Shift" })).toBeNull();
     expect(disp("Space")).toBe("␣");

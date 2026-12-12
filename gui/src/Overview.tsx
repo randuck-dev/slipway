@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useCtl } from "./ctl";
-import { CI_IC, dur, KIND_IC, KIND_WORD, PR_IC } from "./format";
+import { CI_IC, dur, KIND_IC, KIND_WORD, PR_IC, PR_SHORT } from "./format";
 import { Icon } from "./icons";
 import { relNumber, type OvRow, type OvSortKey } from "./list";
 import { Hl } from "./SessionList";
@@ -29,7 +29,7 @@ function Cells({ x }: { x: OvRow }) {
       <td className="mut">{x.harness}</td>
       <td>{x.touched ? <><Icon n="folder" c="sm" /> {x.touched}</> : dash}</td>
       <td>{x.ch ? <><Icon n="diff" c="sm c-input" />{has && <span className="mono"> +{own.added} −{own.removed}</span>}</> : dash}</td>
-      <td>{p ? <>{pk && <Icon n={pk[0]} c={"sm " + pk[1]} />} #{p.number} {ci && <Icon n={ci[0]} c={"sm " + ci[1]} />}</> : dash}</td>
+      <td>{p ? <>{pk && <Icon n={pk[0]} c={"sm " + pk[1]} />} #{p.number} <span className={pk?.[1]}>{PR_SHORT[p.kind] ?? p.kind}</span> {ci && <Icon n={ci[0]} c={"sm " + ci[1]} />}</> : dash}</td>
       <td>{x.notes ? <><Icon n="note" c="sm c-input" /> {x.notes}</> : dash}</td>
       <td className="mut">{x.k === "i" && !x.w?.last_chat ? dash : dur(x.since)}</td>
     </>
@@ -46,7 +46,7 @@ export function Overview() {
     <section className={"ovp pane" + (st.zone === "ov" ? " focus" : "")}>
       <div className="ovbar">
         <b style={{ fontSize: 15 }}>Overview</b>
-        <span className="mut">sort <b className="sub">{st.osort[0]}{st.osort[1] > 0 ? " ▴" : " ▾"}</b> · filter <b className="sub">{st.ofilter}</b> · <kbd>o</kbd> cycle sort <kbd>f</kbd> cycle filter <kbd>⏎</kbd> open <kbd>q</kbd> back</span>
+        <span className="mut">sort <b className="sub">{st.osort[0]}{st.osort[1] > 0 ? " ▴" : " ▾"}</b> · filter <b className="sub">{st.ofilter}</b> · <kbd>o</kbd> cycle sort <kbd>f</kbd> cycle filter <kbd>:sort</kbd> <kbd>:filter</kbd> by name <kbd>⏎</kbd> open <kbd>q</kbd> back</span>
       </div>
       <div className="tw">
         <table>

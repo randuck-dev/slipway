@@ -30,6 +30,7 @@ function Tabs() {
       {preview && <div className="tab on prev"><span className="nn">•</span><StateIcon vm={sel} /><span className="l">{sel.name}</span></div>}
       <Meta />
       <span className="sp" />
+      {st.rvterm && <span className="mut tabnote">review + terminal</span>}
       {st.split && <span className="mut tabnote">split {st.split === "v" ? "vertical" : "horizontal"}</span>}
       {!st.review && sel?.s.pane && <span className="mut tabnote mono">{sel.s.pane}</span>}
     </div>
@@ -56,11 +57,11 @@ function Meta() {
   if (!sel) return null;
   return (
     <span className="tabmeta">
-      <span className="mono"><Icon n="branch" c="sm" /> {sel.branch}</span>
+      <span className="mono br"><Icon n="branch" c="sm" /> {sel.branch}</span>
       {sel.own.changes ? <ChangeChip w={sel.own} /> : <span className="mut">clean</span>}
       <PrChip w={sel.own} />
-      <span className="mut">{sel.s.state === "untracked" ? KIND_WORD[sel.kind] : KIND_WORD[sel.kind] + " " + dur(ctl.now - sel.s.since)}</span>
-      <span className="mut">{sel.s.harness}</span>
+      <span className="mut st">{sel.s.state === "untracked" ? KIND_WORD[sel.kind] : KIND_WORD[sel.kind] + " " + dur(ctl.now - sel.s.since)}</span>
+      <span className="mut hx">{sel.s.harness}</span>
     </span>
   );
 }
@@ -74,10 +75,9 @@ function TermBox({ zone, vm }: { zone: "term" | "term2"; vm: SessionVM }) {
   const shown = useDebounced(pane, 150);
   return (
     <div className={"term" + (focus ? " focus" : "") + (ins ? " ins" : "")} data-z={zone}>
-      {st.split && <div className="th">
+      {(st.split || (st.review && st.rvterm)) && <div className="th">
         <StateIcon vm={vm} sm /><b style={{ color: "var(--text)" }}>{vm.name}</b>
-        <span>{vm.s.harness} · <Icon n="branch" c="sm" /> {vm.branch}</span>
-        <span className="mono" style={{ marginLeft: "auto" }}>{pane ?? "no pane"}</span>
+        <span>{KIND_WORD[vm.kind]}</span>
       </div>}
       {pane && shown === pane && ctl.client ? (
         <TermView key={pane} client={ctl.client} pane={pane} fit={st.fit} insert={ins} theme={ctl.shownTheme()}
@@ -110,7 +110,14 @@ export function Main() {
   const base = "pane main" + (st.zone === "review" ? " focus" : "");
 
   let body;
-  if (rv) body = <ReviewView />;
+  if (rv && st.rvterm && sel) {
+    body = (
+      <div className="terms" style={{ gridTemplateColumns: "minmax(0,3fr) minmax(0,2fr)" }}>
+        <div className="rvbox"><ReviewView /></div>
+        <TermBox key="t1" zone="term" vm={sel} />
+      </div>
+    );
+  } else if (rv) body = <ReviewView />;
   else if (st.zone === "list" && row?.t === "idle") {
     body = <div className="empty"><div><Icon n="dashed" c="st-untracked" /><div className="big">{row.w.name}</div>
       <div>idle worktree{row.w.last_chat ? " · last chat " + dur(ctl.now - row.w.last_chat) + " ago" : ""}</div>

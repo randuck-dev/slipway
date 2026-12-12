@@ -1,29 +1,9 @@
 import { completions } from "./cmdline";
 import { useCtl } from "./ctl";
-import { KIND_IC } from "./format";
 import { Icon } from "./icons";
 import { disp } from "./keymap";
-import { THEMES, AUTO } from "./palettes";
 
 const ZN = { list: "sessions", term: "terminal", term2: "terminal 2", insp: "inspector", ov: "overview", review: "review" } as const;
-
-export function TopBar() {
-  const ctl = useCtl();
-  const c = ctl.counts();
-  const off = ctl.conn.status !== "online";
-  return (
-    <div className="top">
-      <div className="logo"><Icon n="globe" />atlas</div>
-      <div style={{ display: "flex", gap: 6 }}>
-        <span className={"pill" + (c.input ? " hot" : "")}><Icon n="bell" c="sm" /><b>{c.input}</b> needs you</span>
-        <span className="pill"><Icon n="msg" c="sm c-done" /><b>{c.done}</b> your turn</span>
-        <span className="pill"><Icon n="loader" c="sm c-work" /><b>{c.working}</b> working</span>
-      </div>
-      {off && <span className="pill hot" title={ctl.conn.error}>{ctl.conn.status === "connecting" ? "connecting…" : "offline · retrying: " + (ctl.conn.error ?? "")}</span>}
-      <div className="sp" />
-    </div>
-  );
-}
 
 export function Banners() {
   const ctl = useCtl();
@@ -35,21 +15,26 @@ export function Banners() {
   );
 }
 
+/** The one place for the state counts and the connection (the top bar is gone); the header line carries the session's own facts. */
 export function StatusLine() {
   const ctl = useCtl();
   const { st } = ctl;
-  const s = ctl.selVM();
   const c = ctl.counts();
   const rows = ctl.rows();
-  const shown = ctl.shownTheme();
+  const off = ctl.conn.status !== "online";
   return (
     <div className="statusl">
       <span className={"mode " + st.mode}>{st.mode}</span>
       <span className="sg"><Icon n="layout" c="sm" />{ZN[st.zone]}</span>
-      {s && <><span className="sg"><Icon n={KIND_IC[s.kind][0]} c={"sm " + KIND_IC[s.kind][1]} /><b>{s.name}</b></span><span className="sg mono"><Icon n="branch" c="sm" />{s.branch}</span></>}
+      {off && <span className="sg c-input" title={ctl.conn.error}><Icon n="bell" c="sm c-input" />{ctl.conn.status === "connecting" ? "connecting…" : "offline · retrying" + (ctl.conn.error ? ": " + ctl.conn.error : "")}</span>}
       <span className="sp" />
-      <span className="sg"><Icon n="bell" c="sm c-input" />{c.input} <Icon n="msg" c="sm c-done" />{c.done} <Icon n="loader" c="sm c-work" />{c.working}</span>
-      <span className="sg"><Icon n="palette" c="sm" />{THEMES[shown]?.label}{st.themePref === AUTO ? " (auto)" : ""}</span>
+      <span className="sg counts">
+        <span title="need you (]q)" className={c.input ? "c-input" : ""}><Icon n="bell" c="sm c-input" />{c.input}</span>
+        <span title="PR needs you: CI failing or changes requested (]p)" className={c.prneed ? "c-err" : ""}><Icon n="pr_changes" c="sm c-err" />{c.prneed}</span>
+        <span title="your turn: finished, not looked at yet (]d)"><Icon n="msg" c="sm c-done" />{c.turn}</span>
+        <span title="working"><Icon n="loader" c="sm c-work" />{c.working}</span>
+        <span title="ready: PR approved and green, or landed"><Icon n="pr_approved" c="sm c-ok" />{c.ready}</span>
+      </span>
       <span className="sg mono" style={{ borderRight: 0 }}>{st.view === "overview" ? ctl.ov().length + " rows" : ctl.curIdx() + 1 + "/" + rows.length}</span>
     </div>
   );
@@ -62,7 +47,8 @@ export function CmdLine() {
   let left;
   if (c) left = <><span className="pfx">{c.pfx === "note" ? "note>" : c.pfx}</span><span>{c.text}</span><span className="caret" /></>;
   else if (st.msg) left = <span className={"msg " + st.msg.k}>{st.msg.t}</span>;
-  else left = <span className="mut">{st.mode === "INSERT" ? "-- INSERT --  keys go to the session · ⌃q leaves · ⎋ is sent to the session" : "␣ menu · : command · / search · ? help"}</span>;
+  else if (st.review?.anchor != null) left = <span className="msg ok">-- VISUAL --  j k extend the range · a notes it · ⎋ cancels</span>;
+  else left = <span className="mut">{st.mode === "INSERT" ? "-- INSERT --  keys go to the session · ⌃q back to the list · ⌃\\ ⌃n normal here · ⎋ goes to the session" : "␣ menu · : command · / search · ? help"}</span>;
   const comp = c && c.pfx === ":" ? completions(c.base ?? c.text, ctl.ctx()).slice(0, 14) : [];
   return (
     <>

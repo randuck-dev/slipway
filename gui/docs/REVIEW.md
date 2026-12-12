@@ -125,7 +125,7 @@ What changed from v1:
 - The old click-first parts (buttons, tab clicks, hover peek) are gone from the mockup; clicking a list row still moves the cursor. The hover peek of v1 becomes: the main pane follows the cursor (`j`/`k` shows each session's terminal; tabs are the ones you opened with `⏎`).
 
 ### INSERT mode and Esc (the one real design decision)
-Claude Code and Pi both use **Esc** themselves (interrupt, Esc Esc to rewind, close menus). So in INSERT mode **Esc is sent to the session**, not used to leave. Leave with **`⌃q`** (the GUI already shows "⌃q sidebar") or the Neovim terminal habit `⌃\ ⌃n`. `⌃[` also leaves in the GUI (in a browser or webview it is not Esc, so the session never sees it). In NORMAL mode Esc does what it does in vim: cancels pending keys, clears search highlight. Entering INSERT: `i`, `a`, or `⏎` on a session row (opens it and starts typing, like nvim-atlas). Rejected: Esc Esc to leave, because it collides with Claude Code's rewind; and leaving on a timeout, which makes Esc feel laggy.
+Claude Code and Pi both use **Esc** themselves (interrupt, Esc Esc to rewind, close menus). So in INSERT mode **Esc is sent to the session**, not used to leave. Leave with **`⌃q`**, which goes back to the list with the cursor on that session (beside a review it goes back to the review). `⌃\ ⌃n` and `⌃[` leave INSERT but stay in the terminal's NORMAL mode, where `j` `k` scroll the pane (in a browser or webview `⌃[` is not Esc, so the session never sees it). In NORMAL mode Esc does what it does in vim: cancels pending keys, clears search highlight. Entering INSERT: `i`, `a`, or `⏎` on a session row (opens it and starts typing, like nvim-atlas). Rejected: Esc Esc to leave, because it collides with Claude Code's rewind; and leaving on a timeout, which makes Esc feel laggy.
 
 ### Key map
 These tables are generated from the `KEYMAP` array in the mockup (`⌃` = Ctrl, `␣` = space, `⏎` = Enter). Counts work on motions (`5j`, `12G`, `2gt`). `.` repeats the last repeatable action (folds, marks, review, send, PR). `u` undoes a section move. `⌘K` is an alias for `␣f`. In a plain browser tab `⌃w` closes the tab, so every `⌃w x` has a twin `␣w x` (LazyVim's window prefix); inside Tauri `⌃w` is free.
@@ -191,8 +191,12 @@ These tables are generated from the `KEYMAP` array in the mockup (`⌃` = Ctrl, 
 |---|---|---|
 | `] q` | next session that needs you | everywhere |
 | `[ q` | previous session that needs you | everywhere |
-| `] d` | next session whose turn it is | everywhere |
-| `[ d` | previous done session | everywhere |
+| `] d` | next session whose turn it is (finished, not looked at yet) | everywhere |
+| `[ d` | previous session whose turn it is | everywhere |
+| `] p` | next PR that needs action (CI failing / changes requested, then approved and green) | everywhere |
+| `[ p` | previous PR that needs action | everywhere |
+| `] l` | next landed worktree (PR merged: can be cleaned up) | everywhere |
+| `[ l` | previous landed worktree | everywhere |
 
 **Marks**
 
@@ -213,8 +217,9 @@ These tables are generated from the `KEYMAP` array in the mockup (`⌃` = Ctrl, 
 
 | Keys | Does | Where |
 |---|---|---|
-| `g y` | answer yes to a waiting session | list,term,insp |
-| `g n` | answer no to a waiting session | list,term,insp |
+| `g y` | answer yes to a waiting permission prompt; when the session is not on screen it shows it first, and `g y` again answers | list,term,insp |
+| `g n` | answer no to a waiting permission prompt (same rule) | list,term,insp |
+| `e` | open the file in the editor (a tmux window, `$EDITOR` or nvim): in a review at the cursor line, from a worktree row its first changed file | list,insp,ov,review |
 | `.` | repeat last action | everywhere |
 | `u` | undo section move | list |
 
@@ -240,8 +245,8 @@ These tables are generated from the `KEYMAP` array in the mockup (`⌃` = Ctrl, 
 
 | Keys | Does | Where |
 |---|---|---|
-| `o` | overview: cycle sort | ov |
-| `f` | overview: cycle filter | ov |
+| `o` | overview: cycle sort (state, name, repo, branch, time, touched, changes, PR, notes) | ov |
+| `f` | overview: cycle filter (all, input, done, working, idle, changes, PR, CI failing, landed) | ov |
 | `q` | overview: back | ov |
 
 **Review screen**
@@ -250,10 +255,20 @@ These tables are generated from the `KEYMAP` array in the mockup (`⌃` = Ctrl, 
 |---|---|---|
 | `] f` | review: next file | review |
 | `[ f` | review: previous file | review |
-| `] c` | review: next hunk | review |
-| `[ c` | review: previous hunk | review |
-| `a` | review: add a note on this line | review |
+| `] c` | review: next change: the first changed line of the next hunk, on into the next file ("file 2/3"); "last change" at the end | review |
+| `[ c` | review: previous change (into the previous file) | review |
+| `a` | review: add a note on this line (on a hunk header: the hunk's first changed line; after `V`: the selected range) | review |
+| `V` | review: select a range of lines (`j` `k` extend, `a` notes it, `⎋` cancels) | review |
+| `r` | review: reload the diff | review |
+| `e` | open the file at the cursor line in the editor | review |
+| `⌃w v` | review: the session's live terminal beside the diff (`⌃w l` moves there, `⌃q` comes back, `⌃w c` closes it) | review |
 | `q` | review: close | review |
+
+The review opens on the first changed line. A touched worktree's review is the same screen.
+
+**Palette (`␣f`)**: every word of the query matches, in any order, loosely (`lay rep` finds "Report layout"); sessions that need you come first. `⏎` goes to the row, `⇧⏎` goes and starts typing (on an idle worktree it continues it); typing a repo name offers "new worktree in <repo>", typing "continue" offers the idle worktrees.
+
+**Lists** (attention grouping, G-6): Needs you · PR needs you (CI failing or changes requested, on sessions that are not working) · Your turn (finished, not looked at yet) · Working · Ready (PR approved and green, or merged) · Done (finished and looked at: shown in the main pane for 3 s; remembered in localStorage per finish) · Parked over a day. The status line counts the same lanes (needs you, PR needs you, your turn, working, ready). A PR chip says what it needs after the number: review, approved, changes, draft, landed, closed.
 
 **Command line** (`:`, Tab or `⌃n`/`⌃p` completes, `↑`/`↓` history, `⌃u` clears, `⌃w` deletes a word)
 
@@ -262,11 +277,12 @@ These tables are generated from the `KEYMAP` array in the mockup (`⌃` = Ctrl, 
 | `:new <branch>` | new worktree + session, opens it in INSERT (adds a session to the list) |
 | `:review`, `:send`, `:pr`, `:clean` | same as `␣r`, `␣s`, `␣p`, `␣x` |
 | `:section <name>` / `:section -` | move the session into a section (created on the fly) / back; `u` undoes |
-| `:sort state\|time\|name\|branch\|repo` | sort the list and the overview |
-| `:filter all\|input\|done\|working\|idle\|changes` | overview filter |
+| `:sort state\|time\|name\|branch\|repo\|pr\|changes\|notes` | sort the list (state, time, name, branch/repo, pr, changes) and the overview (every column) |
+| `:filter all\|input\|done\|working\|idle\|changes\|pr\|ci-failing\|landed` | overview filter |
+| `:clean landed` | one list of every worktree whose PR is merged (a clean-up plan per candidate); `⏎` runs the selected ones |
 | `:group attention\|repo` | list grouping (`␣g` toggles) |
 | `:colorscheme <name>` (`:colo`) | palette, with completion; without a name opens the live-preview picker (`␣c`) |
-| `:split`, `:vsplit`, `:only`, `:close` (`:q`) | panes and tabs |
+| `:split`, `:vsplit`, `:only`, `:close` (`:q`) | panes and tabs; `:vsplit` / `⌃w v` without a name asks which session goes in the second pane (the alternate one first, so `␣w v ⏎`) |
 | `:go <session>`, `:mark <a-j>` | jump / pin |
 | `:overview`, `:help`, `:simulate`, `:quit` | table, key map, demo, no-op |
 
