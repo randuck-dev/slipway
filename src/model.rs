@@ -51,6 +51,10 @@ pub struct Worktree {
     /// Idle worktrees (SB-42): time of the most recent conversation, and its harness.
     pub last_chat: Option<i64>,
     pub last_harness: Option<String>,
+    /// Its work is in the target: PR merged with all its commits, or branch
+    /// contained in the target (C-2's verdict, computed with the change checks).
+    #[serde(default)]
+    pub landed: bool,
     /// Lines added and removed against its review base (G-7); None until known.
     #[serde(default)]
     pub added: Option<u32>,
@@ -253,10 +257,13 @@ pub enum Call {
         session: String,
         force: bool,
     },
-    /// C-1: returns `CleanupPlan`. Exactly one of session / worktree.
+    /// C-1: returns `CleanupPlan`. Exactly one of session / worktree / repo.
     CleanupPlan {
         session: Option<String>,
         worktree: Option<String>,
+        /// Every landed worktree of this repo (root path) at once.
+        #[serde(default)]
+        repo: Option<String>,
     },
     /// C-3, C-4: remove the listed worktrees; close the session first when asked.
     CleanupRun {

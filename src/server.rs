@@ -645,9 +645,12 @@ impl Shared {
                 Ok(json!(notes::message(&all, worktree.as_deref())))
             }
             Call::SendNotes { session, force } => self.send_notes(&session, force),
-            Call::CleanupPlan { session, worktree } => {
-                self.cleanup_plan(session.as_deref(), worktree.as_deref())
+            Call::CleanupPlan { repo: Some(_), .. } => {
+                Err("cleaning up a whole repo is not built yet".into())
             }
+            Call::CleanupPlan {
+                session, worktree, ..
+            } => self.cleanup_plan(session.as_deref(), worktree.as_deref()),
             Call::CleanupRun {
                 session,
                 worktrees,
@@ -1757,6 +1760,7 @@ mod tests {
         let plan = c.call(Call::CleanupPlan {
             session: Some("s1".into()),
             worktree: None,
+            repo: None,
         });
         let plan: model::CleanupPlan = serde_json::from_value(plan.result.unwrap()).unwrap();
         assert!(!plan.items[0].removable, "{plan:?}");
@@ -1764,6 +1768,7 @@ mod tests {
         let r = c.call(Call::CleanupPlan {
             session: None,
             worktree: Some(done.to_string_lossy().into()),
+            repo: None,
         });
         let plan: model::CleanupPlan = serde_json::from_value(r.result.unwrap()).unwrap();
         assert!(plan.items[0].removable, "{plan:?}");

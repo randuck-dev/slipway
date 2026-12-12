@@ -954,6 +954,7 @@ impl Collector {
             notes: notes.count(owner, Some(path)),
             last_chat: None,
             last_harness: None,
+            landed: false,
             added: stat.map(|s| s.added),
             removed: stat.map(|s| s.removed),
         }

@@ -436,6 +436,7 @@ impl App {
         let Some(v) = self.call(Call::CleanupPlan {
             session: session.clone(),
             worktree,
+            repo: None,
         }) else {
             return;
         };

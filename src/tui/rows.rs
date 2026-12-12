@@ -440,6 +440,7 @@ pub mod fixtures {
             notes: 0,
             last_chat: None,
             last_harness: None,
+            landed: false,
             added: None,
             removed: None,
         }

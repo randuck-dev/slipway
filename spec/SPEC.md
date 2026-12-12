@@ -112,6 +112,10 @@ server on another machine, can come later without changing the server.
   ancestor process named `claude`, else the parent. The pane is
   `$TMUX_PANE`. Title, on events other than `PostToolUse`: the transcript's
   last `custom-title`, else its first `last-prompt`, else the prompt.
+- F-14 For a permission request (`Notification` asking for permission), the
+  hook adds what it is about to `detail`: the pending tool call's command
+  (Bash) or path (file tools), read from the end of the transcript; cleaned
+  as in F-3.
 - F-12 A hook never disturbs the harness (V2-18): on any failure it prints
   `atlas hook: <reason>` on stderr and exits 0.
 - F-13 Pi's reporter is a Pi extension shipped in `reporters/pi/` that pipes
@@ -293,8 +297,11 @@ A desktop app that is only a client of the server, like the TUI.
   key map in `gui/docs/REVIEW.md` section 5 is the GUI's key map (modes with
   a status line, counts and motions, folds, `]q`/`[q`, marks, tabs and
   splits, `␣` leader with which-key, `:` command line). The mouse still
-  works but nothing needs it. Sessions are grouped by attention (needs you,
-  working, your turn, parked over a day) or by repo (`␣g`). States differ by
+  works but nothing needs it. Sessions are grouped by attention, using
+  session state and PR/CI facts: needs you · PR needs you (CI failing or
+  changes requested) · your turn (finished, not looked at yet) · working ·
+  ready (PR approved and green, or landed) · done (finished and looked at:
+  shown in the main pane for 3 s) · parked (over a day); or by repo (`␣g`). States differ by
   icon shape as well as colour. The inspector (worktrees and details, on
   the right) starts collapsed so the session gets the room; `␣i` opens it
   and the choice is remembered. Palettes Signal (dark) and Paper (light)
@@ -353,6 +360,10 @@ A desktop app that is only a client of the server, like the TUI.
 - C-3 `git worktree remove`, then `git branch -d`; never forced. A branch git
   refuses after a squash merge is reported as kept, not as a failure of the
   removal (GAP-12).
+- C-11 Each worktree the snapshot shows carries `landed` (C-2's verdict, on
+  the change-check schedule): its PR merged with all its commits, or its
+  branch contained in the target, so branches merged without a PR count.
+  `cleanup_plan {repo}` plans every landed worktree of a repo at once.
 - C-4 The session's own worktree goes only after its pane is closed; no pane
   or closing fails → kept (CL-4, CL-5, CL-6).
 
