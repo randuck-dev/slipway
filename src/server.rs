@@ -570,6 +570,7 @@ impl Shared {
             Call::Resize { pane, cols, rows } => {
                 self.streams.resize(&pane, cols, rows).map(|()| json!({}))
             }
+            Call::OpenFile { .. } => Err("opening files is not built yet".into()),
             Call::Scroll { pane, lines } => self.streams.scroll(&pane, lines).map(|()| json!({})),
             Call::Snapshot => serde_json::to_value(&*self.current()).map_err(|e| e.to_string()),
             Call::Subscribe => {

@@ -218,6 +218,14 @@ pub enum Call {
         worktree: String,
         owner: Option<String>,
     },
+    /// R-1 `e`: open `file` (relative to the worktree) at `line` in `$EDITOR`
+    /// (else nvim) in a new tmux window of the client's session, and jump there.
+    OpenFile {
+        worktree: String,
+        file: String,
+        line: u32,
+        client: Option<String>,
+    },
     /// R-3
     SideBySide {
         worktree: String,

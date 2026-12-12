@@ -315,6 +315,10 @@ A desktop app that is only a client of the server, like the TUI.
   `]c`/`[c` hunk, `]f`/`[f` file, `r` reload with a fresh merge base
   (fixes GAP-23), `e` opens the file at that line in `$EDITOR` in a new tmux
   window, `q` back.
+- R-11 A main checkout on its target branch in a repo without a remote is
+  compared with HEAD: only its uncommitted work counts as changes and shows
+  in the review (before: the empty tree, so the whole repo showed as added).
+  A repo without commits still compares with the empty tree.
 - R-2 `atlas parse diff` reads `git diff` output on stdin and prints its
   files as JSON: `path`, `old_path`, `status` (M, A, D, R), `added`,
   `removed`, and `hunks` with `old_start`, `new_start` and `lines`
