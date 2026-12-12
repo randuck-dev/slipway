@@ -363,6 +363,8 @@ A desktop app that is only a client of the server, like the TUI.
 - C-11 Each worktree the snapshot shows carries `landed` (C-2's verdict, on
   the change-check schedule): its PR merged with all its commits, or its
   branch contained in the target, so branches merged without a PR count.
+  A branch nothing was ever committed on (its reflog shows only its
+  creation) is new, not landed.
   `cleanup_plan {repo}` plans every landed worktree of a repo at once.
 - C-4 The session's own worktree goes only after its pane is closed; no pane
   or closing fails → kept (CL-4, CL-5, CL-6).

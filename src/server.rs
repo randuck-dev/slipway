@@ -1623,6 +1623,12 @@ mod tests {
             );
         }
         std::fs::write(root.join("repo.feat/new.txt"), "x\n").unwrap();
+        // done really landed: work committed on it, merged into main (C-11).
+        let done = root.join("repo.done");
+        std::fs::write(done.join("d.txt"), "d\n").unwrap();
+        git(&done, &["add", "."]);
+        git(&done, &["commit", "-qm", "d"]);
+        git(&repo, &["merge", "-q", "--ff-only", "done"]);
         repo
     }
 

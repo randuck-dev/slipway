@@ -522,9 +522,28 @@ pub fn landed_check(r: &Runner, worktree: &Path, pr: Option<&PrInfo>) -> Verdict
         return v;
     }
     match landed_reason(r, worktree, pr) {
+        // A branch the target "contains" only because nothing was ever
+        // committed on it is new, not landed (C-11).
+        Ok(why) if why.starts_with("merged into") && never_committed(r, worktree) => {
+            keep("nothing committed on it yet")
+        }
         Ok(why) => remove_ok(why),
         Err(why) => keep(why),
     }
+}
+
+/// True when the branch's reflog shows only its creation: nothing was
+/// committed, merged, rebased or pulled onto it. No reflog: false.
+fn never_committed(r: &Runner, worktree: &Path) -> bool {
+    let Ok(Some(branch)) = git_out(r, worktree, &["symbolic-ref", "--short", "-q", "HEAD"]) else {
+        return false;
+    };
+    let reflog = format!("refs/heads/{branch}");
+    let Ok(Some(log)) = git_out(r, worktree, &["reflog", "show", "--format=%gs", &reflog]) else {
+        return false;
+    };
+    let mut entries = log.lines().filter(|l| !l.trim().is_empty()).peekable();
+    entries.peek().is_some() && entries.all(|e| e.starts_with("branch: Created"))
 }
 
 /// Whether a worktree can go (C-2, CL-9). Conservative: anything unclear
@@ -945,6 +964,15 @@ mod tests {
         let (_t, p) = repo();
         let wt = add_worktree(&p, "feat");
         let r = Runner::new();
+        // A fresh branch: the target contains it, but it's new, not landed.
+        let fresh = landed_check(&r, &wt, None);
+        assert!(
+            !fresh.removable && fresh.reason.contains("nothing committed"),
+            "{fresh:?}"
+        );
+        // Work committed on it and merged into the target: landed.
+        commit(&wt, "a", "a");
+        g(&p, &["merge", "-q", "--ff-only", "feat"]);
         assert!(landed_check(&r, &wt, None).removable);
         // Removability is a separate thing (C-11): dirt keeps it, landing stays.
         fs::write(wt.join("u"), "x").unwrap();
