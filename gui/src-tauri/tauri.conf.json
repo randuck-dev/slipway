@@ -36,6 +36,9 @@
       "icons/icon.icns",
       "icons/icon.png"
     ],
-    "category": "DeveloperTool"
+    "category": "DeveloperTool",
+    "macOS": {
+      "signingIdentity": "-"
+    }
   }
 }

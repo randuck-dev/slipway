@@ -96,8 +96,9 @@ jobs:
       - name: Package
         run: |
           cd gui/src-tauri/target/release/bundle/macos
-          # Not signed or notarized: open it once with right-click → Open,
-          # or run xattr -dr com.apple.quarantine atlas.app after unzipping.
+          # Signed ad hoc (tauri.conf.json), not notarized: macOS asks once
+          # (System Settings → Privacy & Security → Open Anyway), or run
+          # xattr -dr com.apple.quarantine atlas.app after unzipping.
           ditto -c -k --keepParent atlas.app "$GITHUB_WORKSPACE/atlas-app-macos-arm64.zip"
       - uses: actions/upload-artifact@v4
         with:
