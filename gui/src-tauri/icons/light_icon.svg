@@ -1,0 +1,36 @@
+<!-- ============================================================
+     slipway-icon-paper.svg  —  same motif on "Paper" light palette
+     ============================================================ -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Slipway (Paper)</title>
+  <defs>
+    <linearGradient id="bgP" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fdfcfa"/>
+      <stop offset="1" stop-color="#eeece5"/>
+    </linearGradient>
+    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="220" y1="220" x2="804" y2="804">
+      <stop offset="0" stop-color="#33323c"/>
+      <stop offset="1" stop-color="#1b1a21"/>
+    </linearGradient>
+    <linearGradient id="amberP" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e0a020"/>
+      <stop offset="1" stop-color="#c07a00"/>
+    </linearGradient>
+    <filter id="dropP" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="14" stdDeviation="20" flood-color="#24232b" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bgP)" filter="url(#dropP)"/>
+  <rect x="103" y="103" width="818" height="818" rx="182"
+        fill="none" stroke="#24232b" stroke-opacity="0.10" stroke-width="4"/>
+
+  <g fill="none" stroke="url(#ink)" stroke-width="88" stroke-linecap="butt">
+    <line x1="250" y1="462" x2="562" y2="774"/>
+    <line x1="462" y1="250" x2="774" y2="562"/>
+  </g>
+
+  <path d="M -64 -52 L 10 -52 L 64 0 L 10 52 L -64 52 Z"
+        transform="translate(512 512) rotate(45)"
+        fill="url(#amberP)" stroke="url(#amberP)" stroke-width="26" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,43 @@
+<!-- ============================================================
+     slipway-icon.svg  —  Concept A ("Rails & Ship"), macOS tile
+     ============================================================ -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Slipway</title>
+  <defs>
+    <!-- deep "Signal" background -->
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1a1d24"/>
+      <stop offset="1" stop-color="#0b0c0f"/>
+    </linearGradient>
+    <!-- off-white rails, subtle cool falloff -->
+    <linearGradient id="rail" gradientUnits="userSpaceOnUse" x1="220" y1="220" x2="804" y2="804">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d9e1ee"/>
+    </linearGradient>
+    <!-- amber "needs you" accent -->
+    <linearGradient id="amber" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffc84d"/>
+      <stop offset="1" stop-color="#ffa000"/>
+    </linearGradient>
+    <filter id="drop" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="16" stdDeviation="22" flood-color="#000000" flood-opacity="0.38"/>
+    </filter>
+  </defs>
+
+  <!-- squircle tile -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)" filter="url(#drop)"/>
+  <!-- 1px inner rim for subtle Big-Sur depth -->
+  <rect x="103" y="103" width="818" height="818" rx="182"
+        fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="4"/>
+
+  <!-- two slipway rails, 45° down-right -->
+  <g fill="none" stroke="url(#rail)" stroke-width="88" stroke-linecap="butt">
+    <line x1="250" y1="462" x2="562" y2="774"/>
+    <line x1="462" y1="250" x2="774" y2="562"/>
+  </g>
+
+  <!-- the ship: hull with flat stern + pointed bow, riding the rails -->
+  <path d="M -64 -52 L 10 -52 L 64 0 L 10 52 L -64 52 Z"
+        transform="translate(512 512) rotate(45)"
+        fill="url(#amber)" stroke="url(#amber)" stroke-width="26" stroke-linejoin="round"/>
+</svg>

@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="gui/src-tauri/icons/light_icon.svg">
+    <img src="gui/src-tauri/icons/dark_icon.svg" width="128" alt="slipway icon: two rails with a ship launching down them">
+  </picture>
+</p>
+
 # slipway
 
 One place to drive many coding-agent sessions (Claude Code, Pi) across many

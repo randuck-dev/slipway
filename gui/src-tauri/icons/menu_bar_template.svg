@@ -1,0 +1,16 @@
+<!-- ============================================================
+     slipway-menubar.svg  —  template image, one colour, no tile
+     Save as a template image (black + alpha); macOS tints it.
+     ============================================================ -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Slipway (menu bar)</title>
+  <g transform="translate(512 512) scale(1.4) translate(-512 -512)">
+    <g fill="none" stroke="#000000" stroke-width="88" stroke-linecap="butt">
+      <line x1="250" y1="462" x2="562" y2="774"/>
+      <line x1="462" y1="250" x2="774" y2="562"/>
+    </g>
+    <path d="M -64 -52 L 10 -52 L 64 0 L 10 52 L -64 52 Z"
+          transform="translate(512 512) rotate(45)"
+          fill="#000000" stroke="#000000" stroke-width="26" stroke-linejoin="round"/>
+  </g>
+</svg>
