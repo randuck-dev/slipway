@@ -1,6 +1,6 @@
-// The shell of the atlas GUI (spec G-1): it spawns `atlas connect` (or
-// `ssh <host> atlas connect`) and passes JSON lines both ways. It knows
-// nothing else about atlas.
+// The shell of the slipway GUI (spec G-1): it spawns `slipway connect` (or
+// `ssh <host> slipway connect`) and passes JSON lines both ways. It knows
+// nothing else about slipway.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::io::{BufRead, BufReader, Write};
@@ -32,20 +32,20 @@ fn expand_home(p: &str) -> PathBuf {
     }
 }
 
-/// The given path, else `atlas` as the user's login shell finds it (a Finder-launched
-/// app has a minimal PATH), else the build in ~/projects/atlas-rs.
-fn find_atlas(given: Option<&str>) -> Result<PathBuf, String> {
+/// The given path, else `slipway` as the user's login shell finds it (a Finder-launched
+/// app has a minimal PATH), else the build in ~/projects/slipway.
+fn find_slipway(given: Option<&str>) -> Result<PathBuf, String> {
     if let Some(p) = given.map(str::trim).filter(|p| !p.is_empty()) {
         let path = expand_home(p);
         return if path.exists() {
             Ok(path)
         } else {
-            Err(format!("atlas not found at {p}"))
+            Err(format!("slipway not found at {p}"))
         };
     }
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
     if let Ok(out) = Command::new(shell)
-        .args(["-lc", "command -v atlas"])
+        .args(["-lc", "command -v slipway"])
         .stderr(Stdio::null())
         .output()
     {
@@ -54,15 +54,15 @@ fn find_atlas(given: Option<&str>) -> Result<PathBuf, String> {
             return Ok(PathBuf::from(line));
         }
     }
-    let fallback = expand_home("~/projects/atlas-rs/target/release/atlas");
+    let fallback = expand_home("~/projects/slipway/target/release/slipway");
     if fallback.exists() {
         return Ok(fallback);
     }
-    Err("atlas not found: set its path in the settings".into())
+    Err("slipway not found: set its path in the settings".into())
 }
 
-fn status_ok(atlas: &PathBuf) -> bool {
-    Command::new(atlas)
+fn status_ok(slipway: &PathBuf) -> bool {
+    Command::new(slipway)
         .arg("status")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -72,27 +72,27 @@ fn status_ok(atlas: &PathBuf) -> bool {
         .unwrap_or(false)
 }
 
-/// Starts `atlas serve` detached when none answers, and waits up to 3 s for it.
-fn ensure_server(atlas: &PathBuf) -> Result<(), String> {
-    if status_ok(atlas) {
+/// Starts `slipway serve` detached when none answers, and waits up to 3 s for it.
+fn ensure_server(slipway: &PathBuf) -> Result<(), String> {
+    if status_ok(slipway) {
         return Ok(());
     }
-    Command::new(atlas)
+    Command::new(slipway)
         .arg("serve")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .process_group(0)
         .spawn()
-        .map_err(|e| format!("cannot start atlas serve: {e}"))?;
+        .map_err(|e| format!("cannot start slipway serve: {e}"))?;
     let until = Instant::now() + Duration::from_secs(3);
     while Instant::now() < until {
-        if status_ok(atlas) {
+        if status_ok(slipway) {
             return Ok(());
         }
         thread::sleep(Duration::from_millis(100));
     }
-    Err("atlas serve did not come up within 3 s".into())
+    Err("slipway serve did not come up within 3 s".into())
 }
 
 fn close(shell: &Shell) {
@@ -108,26 +108,26 @@ fn connect(
     app: AppHandle,
     shell: State<Shell>,
     remote: Option<String>,
-    atlas_bin: Option<String>,
+    slipway_bin: Option<String>,
 ) -> Result<u64, String> {
     close(&shell);
     let remote = remote.map(|r| r.trim().to_string()).filter(|r| !r.is_empty());
     let mut cmd = match &remote {
         Some(host) => {
             // For a remote host the path, when given, is the one on that host.
-            let bin = atlas_bin
+            let bin = slipway_bin
                 .as_deref()
                 .map(str::trim)
                 .filter(|b| !b.is_empty())
-                .unwrap_or("atlas");
+                .unwrap_or("slipway");
             let mut c = Command::new("ssh");
             c.args(["-o", "BatchMode=yes", host, bin, "connect"]);
             c
         }
         None => {
-            let atlas = find_atlas(atlas_bin.as_deref())?;
-            ensure_server(&atlas)?;
-            let mut c = Command::new(atlas);
+            let slipway = find_slipway(slipway_bin.as_deref())?;
+            ensure_server(&slipway)?;
+            let mut c = Command::new(slipway);
             c.arg("connect");
             c
         }
@@ -149,10 +149,10 @@ fn connect(
             if gen_out.load(Ordering::SeqCst) != generation {
                 return;
             }
-            let _ = app_out.emit("atlas-line", line);
+            let _ = app_out.emit("slipway-line", line);
         }
         if gen_out.load(Ordering::SeqCst) == generation {
-            let _ = app_out.emit("atlas-closed", "connection closed");
+            let _ = app_out.emit("slipway-closed", "connection closed");
         }
     });
     let (app_err, gen_err) = (app, shell.generation.clone());
@@ -161,7 +161,7 @@ fn connect(
             if gen_err.load(Ordering::SeqCst) != generation {
                 return;
             }
-            let _ = app_err.emit("atlas-stderr", line);
+            let _ = app_err.emit("slipway-stderr", line);
         }
     });
     *shell.conn.lock().expect("conn lock") = Some(Conn { child, stdin });
@@ -241,5 +241,5 @@ fn main() {
         .manage(Shell::default())
         .invoke_handler(tauri::generate_handler![connect, send, disconnect, open_url, set_badge, notify])
         .run(tauri::generate_context!())
-        .expect("error while running the atlas GUI");
+        .expect("error while running the slipway GUI");
 }

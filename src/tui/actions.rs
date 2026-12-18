@@ -155,7 +155,7 @@ impl App {
     /// `⏎` on a session: in the view, else jump (spec J-1, VW-2, VW-5, VW-9).
     fn enter_session(&mut self, s: &Session) {
         if self.conn.remote {
-            return self.warn("cannot jump: atlas is attached to a remote server");
+            return self.warn("cannot jump: slipway is attached to a remote server");
         }
         if let Some(pane) = &s.pane
             && self.view_pane(pane)
@@ -184,7 +184,7 @@ impl App {
             Kind::Session(s) => self.enter_session(s),
             Kind::Untracked(s) => match &s.pane {
                 Some(_) if self.conn.remote => {
-                    self.warn("cannot jump: atlas is attached to a remote server");
+                    self.warn("cannot jump: slipway is attached to a remote server");
                 }
                 Some(pane) => {
                     if !self.view_pane(pane) {

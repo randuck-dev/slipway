@@ -1,7 +1,7 @@
-# atlas reporter for Pi
+# slipway reporter for Pi
 
-A Pi extension that tells atlas what a Pi session is doing (spec F-13). It
-pipes one JSON report per event to `atlas report` and never blocks or breaks
+A Pi extension that tells slipway what a Pi session is doing (spec F-13). It
+pipes one JSON report per event to `slipway report` and never blocks or breaks
 Pi: spawning is fire and forget and every error is swallowed. It only reports
 in the interactive TUI (`ctx.mode === "tui"`), so `pi -p` in scripts does not
 show up.
@@ -16,20 +16,20 @@ show up.
 | `tool_result` of `edit` / `write` | `edited`: the file's path |
 | `tool_result` of `bash` | `commands`: the command |
 
-The session id is the session file's name without `.jsonl` (what `atlas
+The session id is the session file's name without `.jsonl` (what `slipway
 history` calls the id). The title is the session name, else the first prompt.
 The pid is Pi's, the pane is `$TMUX_PANE`.
 
 ## Install
 
-Needs `atlas` on `PATH`. Copy or symlink the file into Pi's extension folder:
+Needs `slipway` on `PATH`. Copy or symlink the file into Pi's extension folder:
 
 ```sh
 mkdir -p ~/.pi/agent/extensions
-ln -s "$PWD/atlas-reporter.ts" ~/.pi/agent/extensions/atlas-reporter.ts
+ln -s "$PWD/slipway-reporter.ts" ~/.pi/agent/extensions/slipway-reporter.ts
 ```
 
-Or try it once: `pi -e ./atlas-reporter.ts`.
+Or try it once: `pi -e ./slipway-reporter.ts`.
 
 ## Status
 

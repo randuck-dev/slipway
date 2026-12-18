@@ -1,18 +1,18 @@
-# atlas: sessions in a Docker sandbox
+# slipway: sessions in a Docker sandbox
 
 **Status: draft for review. Nothing here is built.** `spec/SPEC.md` says what
-atlas does; this says what sandboxes add. Once built, the requirements move
+slipway does; this says what sandboxes add. Once built, the requirements move
 into `spec/SPEC.md` and this file goes.
 
 Ids: `SBX-n` requirement, `Q-n` open question. *Sandbox*: a Docker container
-a session runs in. *Host*: the machine the atlas server runs on (a remote box
+a session runs in. *Host*: the machine the slipway server runs on (a remote box
 you attach to over SSH, A-4, or your Mac).
 
 ## 1. Goal
 
 A session can optionally run inside a container on the host, so the agent can
 run freely (no permission prompts) without being able to touch anything but
-its own worktree. Everything atlas does today keeps working for sandboxed
+its own worktree. Everything slipway does today keeps working for sandboxed
 sessions: states, touched worktrees, the live view, review, notes, cleanup.
 Sessions without a sandbox are unchanged; sandboxes are off unless you ask.
 
@@ -22,14 +22,14 @@ sandboxes for idle worktrees, Windows hosts.
 ## 2. How it fits together
 
 ```
-host (atlas serve)                          container (one per worktree)
+host (slipway serve)                          container (one per worktree)
 ─────────────────                          ──────────────────────────────
 tmux pane ── docker exec -it ctr ──────────▶ claude --dangerously-skip-permissions
-                                             │  hooks: atlas hook claude
+                                             │  hooks: slipway hook claude
 worktree  ◀── bind mount, same path ────────▶ /home/…/repo.branch  (read-write)
 repo .git ◀── bind mount, same path ────────▶ (worktree metadata, see SBX-12)
-facts dir ◀── bind mount ───────────────────▶ $ATLAS_STATE_DIR (reports go here)
-atlas     ◀── bind mount, read-only ────────▶ /opt/atlas/bin/atlas (Linux build)
+facts dir ◀── bind mount ───────────────────▶ $SLIPWAY_STATE_DIR (reports go here)
+slipway     ◀── bind mount, read-only ────────▶ /opt/slipway/bin/slipway (Linux build)
 secrets   ── env from a 0600 file ──────────▶ CLAUDE_CODE_OAUTH_TOKEN, …
 ```
 
@@ -41,8 +41,8 @@ need no changes: they talk to a tmux pane, as now.
 
 - SBX-1 A *sandbox profile* says how to run: image, mounts, network policy,
   limits, secrets, and how the harness is started inside. Profiles live on the
-  host in `~/.config/atlas/sandboxes.toml`; a repo can add or override one in
-  `.atlas/sandbox.toml` (checked in, no secrets allowed there).
+  host in `~/.config/slipway/sandboxes.toml`; a repo can add or override one in
+  `.slipway/sandbox.toml` (checked in, no secrets allowed there).
 - SBX-2 `n` / `N` (new worktree) and `c` / `C` (start) ask "sandbox?" when
   at least one profile exists: *none* or a profile name. A repo's
   `default = "<profile>"` preselects it; *none* is always offered. With no
@@ -54,8 +54,8 @@ need no changes: they talk to a tmux pane, as now.
 
 ## 4. The container
 
-- SBX-10 One container per worktree, named `atlas-<repo>-<branch>-<6 hex>`,
-  labelled `atlas.worktree=<path>`, `atlas.profile=<name>`. Created on the
+- SBX-10 One container per worktree, named `slipway-<repo>-<branch>-<6 hex>`,
+  labelled `slipway.worktree=<path>`, `slipway.profile=<name>`. Created on the
   first sandboxed start, reused by later sessions in that worktree, stopped
   (not removed) when its last session ends, removed by `X` with the worktree.
 - SBX-11 The worktree is bind-mounted read-write **at the same absolute path**,
@@ -79,43 +79,43 @@ need no changes: they talk to a tmux pane, as now.
 ## 5. Setting it up ("set everything up")
 
 - SBX-20 Image per profile: a ready image (`image = "…"`), or a Dockerfile
-  (`build = ".atlas/sandbox/Dockerfile"`), or a `devcontainer.json` the repo
-  already has (`devcontainer = true`: image/build, features, postCreate). atlas
-  builds on first use and tags `atlas-sbx-<profile>:<hash of inputs>`.
-- SBX-21 atlas ships a base image recipe per harness (Debian slim, git, the
-  harness, ripgrep, the firewall script): `atlas sandbox init <profile>`
+  (`build = ".slipway/sandbox/Dockerfile"`), or a `devcontainer.json` the repo
+  already has (`devcontainer = true`: image/build, features, postCreate). slipway
+  builds on first use and tags `slipway-sbx-<profile>:<hash of inputs>`.
+- SBX-21 slipway ships a base image recipe per harness (Debian slim, git, the
+  harness, ripgrep, the firewall script): `slipway sandbox init <profile>`
   writes a starting Dockerfile and profile to edit.
 - SBX-22 `setup` commands in the profile run once per new container, in the
   worktree, before the harness starts (e.g. `bun install`, `dotnet restore`).
   Their output goes to the pane, so you see it in the live view.
-- SBX-23 `atlas sandbox build|ls|rm|prune` manage images and containers;
-  `atlas sandbox shell <worktree>` opens a shell in a worktree's container in a
+- SBX-23 `slipway sandbox build|ls|rm|prune` manage images and containers;
+  `slipway sandbox shell <worktree>` opens a shell in a worktree's container in a
   new tmux window (from the UI: `:sandbox shell`).
 
 ## 6. Secrets
 
 - SBX-30 The harness logs in with a long-lived token: Claude
   `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`), Pi's provider keys.
-  Stored on the host in `~/.config/atlas/secrets.env` (0600), passed as env
+  Stored on the host in `~/.config/slipway/secrets.env` (0600), passed as env
   to the container, never written into images, logs or facts.
 - SBX-31 No git push credentials by default: a sandboxed agent commits; you
   push from the host (review first). A profile may opt in to a scoped token.
-- SBX-32 `atlas sandbox secrets` checks the file exists, is 0600, and has
+- SBX-32 `slipway sandbox secrets` checks the file exists, is 0600, and has
   what each profile's harness needs; the UI warns once (P-5) instead of
   failing on every start.
 
 ## 7. Reporting from inside
 
-- SBX-40 Hooks inside run `atlas hook claude` from the mounted Linux binary,
+- SBX-40 Hooks inside run `slipway hook claude` from the mounted Linux binary,
   writing into the mounted facts dir: states, titles and touched worktrees
   (V2-*) work as today. The container's Claude settings get the hooks from
-  the image (`atlas sandbox init` sets them up).
+  the image (`slipway sandbox init` sets them up).
 - SBX-41 Session files of sandboxed sessions carry `sandbox: { container,
   profile }`. Liveness is "container running and the session's process in
   it", not a host pid (container pids mean nothing on the host).
 - SBX-42 Touched worktrees can only be the mounted ones; that is the point.
-- SBX-43 The server needs a Linux build of atlas for the container's
-  architecture (`atlas sandbox build` cross-builds or downloads it; Q-3).
+- SBX-43 The server needs a Linux build of slipway for the container's
+  architecture (`slipway sandbox build` cross-builds or downloads it; Q-3).
 
 ## 8. Running freely
 
@@ -133,10 +133,10 @@ need no changes: they talk to a tmux pane, as now.
 - SBX-61 Commands: `:sandbox <profile>|none`, `:sandbox shell`,
   `:sandbox restart`, `:sandbox logs`; leader `␣b` (box) for the sandbox menu.
 - SBX-62 `X` lists the container with the worktree ("removes container
-  atlas-…"), and refuses to remove a worktree whose container still runs a
+  slipway-…"), and refuses to remove a worktree whose container still runs a
   session (CL-4 applies to the container).
-- SBX-63 `atlas stats` (P-4) adds docker calls; containers are listed with
-  one `docker ps --filter label=atlas.worktree` per poll, not one call each.
+- SBX-63 `slipway stats` (P-4) adds docker calls; containers are listed with
+  one `docker ps --filter label=slipway.worktree` per poll, not one call each.
 
 ## 10. Protocol and model
 
@@ -158,7 +158,7 @@ need no changes: they talk to a tmux pane, as now.
 2. Inside, the agent can't read `~/.ssh`, another worktree or the Docker
    socket, and with `allowlist` can't reach an unlisted host (tests).
 3. Files the agent writes belong to the host user.
-4. Without profiles, nothing in atlas changes (all existing cases pass).
+4. Without profiles, nothing in slipway changes (all existing cases pass).
 5. The large-setup scale (P-1) holds: one `docker ps` per poll.
 
 ## 12. Open questions
@@ -167,7 +167,7 @@ need no changes: they talk to a tmux pane, as now.
 |---|---|---|
 | Q-1 | Which remote host runs sandboxed sessions: buildbox, a new box, or the Mac too? | Any host with Docker; the Mac works the same (Docker Desktop) |
 | Q-2 | One container per worktree, or per session? | Per worktree: setup runs once, sessions in it share it |
-| Q-3 | Linux atlas binary inside: cross-build in CI, or build in a container on first use? | Build in a container on first use, cached |
+| Q-3 | Linux slipway binary inside: cross-build in CI, or build in a container on first use? | Build in a container on first use, cached |
 | Q-4 | Default network policy? | `allowlist` with the harness's API hosts |
 | Q-5 | Reuse devcontainer.json when a repo has one? | Yes, as an image source only (not VS Code's whole lifecycle) |
 | Q-6 | Should a sandboxed agent ever push? | No by default; opt-in scoped token per profile |

@@ -1,4 +1,4 @@
-bin.name = "atlas"
+bin.name = "slipway"
 args = ["harness","claude","start","fix-login-a1b2c3"]
 status.code = 0
 fs.sandbox = true

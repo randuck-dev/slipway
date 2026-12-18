@@ -49,7 +49,7 @@ pub struct Ctx {
     pub prs: Mutex<HashMap<String, Vec<prs::Pr>>>,
     pub gh_missing: AtomicBool,
     messages: Mutex<Vec<String>>,
-    /// Per stage: (runs, total ms), for `atlas stats` (P-4).
+    /// Per stage: (runs, total ms), for `slipway stats` (P-4).
     timings: Mutex<BTreeMap<&'static str, (u64, u64)>>,
 }
 
@@ -98,7 +98,7 @@ impl Ctx {
         out
     }
 
-    /// (stage, runs, total ms) for `atlas stats`.
+    /// (stage, runs, total ms) for `slipway stats`.
     pub fn stage_timings(&self) -> Vec<(&'static str, u64, u64)> {
         lock(&self.timings)
             .iter()

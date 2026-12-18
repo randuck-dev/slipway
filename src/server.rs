@@ -1,4 +1,4 @@
-//! `atlas serve`, `stop`, `status`, `stats`, `connect` (spec A-1 … A-6): the server owns
+//! `slipway serve`, `stop`, `status`, `stats`, `connect` (spec A-1 … A-6): the server owns
 //! every poll and action; clients talk JSON lines over a Unix socket (A-2).
 use crate::collect::{self, Collector, Ctx, Due, canon, is_within, lock};
 use crate::git;
@@ -32,7 +32,7 @@ pub struct Config {
     pub state_dir: PathBuf,
     pub data_dir: PathBuf,
     pub home: PathBuf,
-    /// `tmux -L <name>`: a separate tmux server (tests, ATLAS_TMUX_SOCKET).
+    /// `tmux -L <name>`: a separate tmux server (tests, SLIPWAY_TMUX_SOCKET).
     pub tmux_socket: Option<String>,
 }
 
@@ -43,7 +43,7 @@ impl Config {
             state_dir: paths::state_dir(),
             data_dir: paths::data_dir(),
             home: paths::home(),
-            tmux_socket: std::env::var("ATLAS_TMUX_SOCKET")
+            tmux_socket: std::env::var("SLIPWAY_TMUX_SOCKET")
                 .ok()
                 .filter(|s| !s.is_empty()),
         }
@@ -147,16 +147,16 @@ impl Conn {
 
 // ---- starting and stopping -----------------------------------------------
 
-/// `atlas serve` (spec A-1, A-2, A-5).
+/// `slipway serve` (spec A-1, A-2, A-5).
 pub fn cmd_serve() -> i32 {
     match serve(Config::from_env()) {
         Ok(()) => 0,
         Err(ServeError::Running(sock)) => {
-            eprintln!("atlas: a server already runs on {}", sock.display());
+            eprintln!("slipway: a server already runs on {}", sock.display());
             1
         }
         Err(ServeError::Other(e)) => {
-            eprintln!("atlas: {e}");
+            eprintln!("slipway: {e}");
             1
         }
     }
@@ -1435,11 +1435,11 @@ pub(crate) fn call_once(socket: &Path, call: Call) -> Result<Response, String> {
 }
 
 fn no_server(socket: &Path) -> i32 {
-    eprintln!("atlas: no server on {}", socket.display());
+    eprintln!("slipway: no server on {}", socket.display());
     1
 }
 
-/// `atlas stop` (spec A-6).
+/// `slipway stop` (spec A-6).
 pub fn cmd_stop() -> i32 {
     let socket = paths::socket();
     if call_once(&socket, Call::Stop).is_err() {
@@ -1451,32 +1451,32 @@ pub fn cmd_stop() -> i32 {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    println!("atlas: server stopped");
+    println!("slipway: server stopped");
     0
 }
 
-/// `atlas status` (spec A-6).
+/// `slipway status` (spec A-6).
 pub fn cmd_status() -> i32 {
     let socket = paths::socket();
     if UnixStream::connect(&socket).is_err() {
-        println!("atlas: no server on {}", socket.display());
+        println!("slipway: no server on {}", socket.display());
         return 1;
     }
-    println!("atlas: server running on {}", socket.display());
+    println!("slipway: server running on {}", socket.display());
     0
 }
 
-/// `atlas connect`: stdin/stdout ↔ the socket (spec A-4). Ends when either side closes.
+/// `slipway connect`: stdin/stdout ↔ the socket (spec A-4). Ends when either side closes.
 pub fn cmd_connect() -> i32 {
     let socket = paths::socket();
     if let Ok(Some(note)) = crate::client::replace_older_server(&socket) {
-        eprintln!("atlas: {note}");
+        eprintln!("slipway: {note}");
     }
     let Ok(stream) = UnixStream::connect(&socket) else {
         return no_server(&socket);
     };
     let (Ok(mut to_server), Ok(mut from_server)) = (stream.try_clone(), stream.try_clone()) else {
-        eprintln!("atlas: cannot duplicate the socket");
+        eprintln!("slipway: cannot duplicate the socket");
         return 1;
     };
     // End of input only half-closes the socket: the server still answers
@@ -1500,14 +1500,14 @@ pub fn cmd_connect() -> i32 {
     0
 }
 
-/// `atlas stats`: what the server spends (spec P-4).
+/// `slipway stats`: what the server spends (spec P-4).
 pub fn cmd_stats() -> i32 {
     let socket = paths::socket();
     let Ok(resp) = call_once(&socket, Call::Stats) else {
         return no_server(&socket);
     };
     let Some(v) = resp.result.filter(|_| resp.ok) else {
-        eprintln!("atlas: {}", resp.error.unwrap_or_default());
+        eprintln!("slipway: {}", resp.error.unwrap_or_default());
         return 1;
     };
     print!("{}", format_stats(&v));
@@ -1595,7 +1595,7 @@ mod tests {
             state_dir: root.join("state"),
             data_dir: root.join("data"),
             home: root.join("home"),
-            tmux_socket: Some("atlas-test-none".into()),
+            tmux_socket: Some("slipway-test-none".into()),
         };
         std::fs::create_dir_all(&cfg.state_dir).unwrap();
         std::fs::create_dir_all(&cfg.home).unwrap();
@@ -1865,7 +1865,7 @@ mod tests {
             return;
         }
         let mut env = env();
-        let name = format!("atlas-test-{}", std::process::id());
+        let name = format!("slipway-test-{}", std::process::id());
         let tmux = |args: &[&str]| {
             let o = Command::new("tmux")
                 .args(["-L", &name])
@@ -1912,7 +1912,7 @@ mod tests {
             return;
         }
         let mut env = env();
-        let name = format!("atlas-stream-{}", std::process::id());
+        let name = format!("slipway-stream-{}", std::process::id());
         let tmux = |args: &[&str]| {
             let o = Command::new("tmux")
                 .args(["-L", &name])
@@ -2038,7 +2038,7 @@ mod tests {
             return;
         }
         let mut env = env();
-        let name = format!("atlas-open-{}", std::process::id());
+        let name = format!("slipway-open-{}", std::process::id());
         let tmux = |args: &[&str]| {
             let o = Command::new("tmux")
                 .args(["-L", &name])

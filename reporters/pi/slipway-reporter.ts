@@ -1,7 +1,7 @@
 /**
- * Atlas reporter for Pi (spec F-13, V2-10 ... V2-18).
+ * Slipway reporter for Pi (spec F-13, V2-10 ... V2-18).
  *
- * Pipes what this Pi session is doing to `atlas report` (JSON on stdin):
+ * Pipes what this Pi session is doing to `slipway report` (JSON on stdin):
  *
  *   session_start    -> done        (started, waiting for you)
  *   agent_start      -> working
@@ -12,7 +12,7 @@
  *   bash             -> "commands"  (the shell command)
  *
  * Only runs in the interactive TUI, so `pi -p` in scripts is not reported.
- * Fire and forget: it never throws and never waits for atlas.
+ * Fire and forget: it never throws and never waits for slipway.
  */
 import { spawn } from "node:child_process";
 import { basename } from "node:path";
@@ -35,11 +35,11 @@ interface Report {
   commands?: string[];
 }
 
-/** Send one report to `atlas report` and forget about it. */
+/** Send one report to `slipway report` and forget about it. */
 function send(report: Report): void {
   try {
-    const child = spawn("atlas", ["report"], { stdio: ["pipe", "ignore", "ignore"], detached: true });
-    child.on("error", () => {}); // atlas not installed: nothing to do
+    const child = spawn("slipway", ["report"], { stdio: ["pipe", "ignore", "ignore"], detached: true });
+    child.on("error", () => {}); // slipway not installed: nothing to do
     child.stdin.on("error", () => {});
     child.stdin.end(JSON.stringify(report));
     child.unref();

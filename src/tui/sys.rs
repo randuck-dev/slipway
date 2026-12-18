@@ -2,7 +2,7 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-/// Rename the current tmux window (spec: the TUI lives in a window named "atlas").
+/// Rename the current tmux window (spec: the TUI lives in a window named "slipway").
 pub fn rename_window(name: &str) {
     let pane = std::env::var("TMUX_PANE").unwrap_or_default();
     let mut cmd = Command::new("tmux");

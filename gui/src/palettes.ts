@@ -42,7 +42,7 @@ export const THEMES: Record<string, Theme> = {
 /** Order in pickers: the two chosen palettes first. */
 export const THEME_NAMES = ["signal", "paper", "graphite", "rosepine"];
 export const AUTO = "auto";
-export const STORE_KEY = "atlas.theme";
+export const STORE_KEY = "slipway.theme";
 
 /** "auto" follows the system appearance: Signal in the dark, Paper in the light. */
 export function resolveTheme(pref: string, prefersDark: boolean): string {

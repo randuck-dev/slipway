@@ -608,7 +608,7 @@ mod tests {
         fn start(cmd: &str) -> Option<Rig> {
             Command::new("tmux").arg("-V").output().ok()?;
             let id = format!("{:x}", fastrand::u32(..));
-            let dir = std::path::PathBuf::from(format!("/tmp/atlas-s{id}"));
+            let dir = std::path::PathBuf::from(format!("/tmp/slipway-s{id}"));
             std::fs::create_dir_all(&dir).ok()?;
             let name = format!("as{id}");
             let rig = Rig {

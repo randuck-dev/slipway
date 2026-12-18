@@ -1,4 +1,4 @@
-//! `atlas hook claude` (spec F-11, F-12): Claude Code hook JSON → report.
+//! `slipway hook claude` (spec F-11, F-12): Claude Code hook JSON → report.
 use crate::facts::{Report, apply_report};
 use crate::history::clean;
 use serde_json::Value;
@@ -238,14 +238,14 @@ fn to_report(input: &str) -> Result<Option<Report>, String> {
     }))
 }
 
-/// `atlas hook claude` (spec F-11, F-12). Always returns 0.
+/// `slipway hook claude` (spec F-11, F-12). Always returns 0.
 pub fn cmd_hook_claude(stdin: &str) -> i32 {
     let result = to_report(stdin).and_then(|r| match r {
         Some(r) => apply_report(&crate::paths::state_dir(), &r, crate::paths::now()),
         None => Ok(()),
     });
     if let Err(e) = result {
-        eprintln!("atlas hook: {e}");
+        eprintln!("slipway hook: {e}");
     }
     0
 }

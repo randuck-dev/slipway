@@ -1,4 +1,4 @@
-# atlas
+# slipway
 
 A terminal app for driving many coding-agent sessions (Claude Code, Pi) across
 many repos and worktrees on one Mac: see what runs and what needs you, jump
@@ -7,35 +7,38 @@ up landed work. It is the Rust successor of nvim-atlas, built from its
 behaviour spec (`nvim-atlas/docs/SPEC.md`, ids `SB-`, `CL-` …) and its v2
 plan (`docs/V2.md`, ids `V2-n`): several harnesses through adapters.
 
-One binary, `atlas`, with a **server** that does all the watching and a
+One binary, `slipway`, with a **server** that does all the watching and a
 **client** (the TUI) that only shows and asks. A GUI, or a client attached to a
 server on another machine, can come later without changing the server.
 
 ## Architecture
 
-- A-1 `atlas serve` is the server. It owns every poll (facts files, `tmux`,
+- A-1 `slipway serve` is the server. It owns every poll (facts files, `tmux`,
   `ps`, git, `gh`, conversation history), keeps the model in memory and
   runs the actions (jump, resume, new worktree, send notes, clean up).
-- A-2 It listens on a Unix socket, `$ATLAS_SOCKET`, default
-  `~/.cache/atlas/atlas.sock`. Protocol: one JSON object per line.
+- A-2 It listens on a Unix socket, `$SLIPWAY_SOCKET`, default
+  `~/.cache/slipway/slipway.sock`. Protocol: one JSON object per line.
   Requests carry an `id`; replies echo it. `snapshot` returns the whole
   model; `subscribe` streams events that only say *what* changed
   (`{"event":"changed","what":["sessions"]}`), never data, and the client
   asks for a new snapshot. Actions are requests too (`jump`, `resume`,
   `new_worktree`, `start`, `send_notes`, `add_note`, `cleanup_plan`,
   `cleanup_run`, `review`, sections, `refresh`, `stats`).
-- A-3 `atlas` (or `atlas tui`) is the client. If no server answers on the
-  socket, it starts `atlas serve` in the background and connects. The server
-  keeps running until `atlas stop`, also with no client attached.
+- A-3 `slipway` (or `slipway tui`) is the client. If no server answers on the
+  socket, it starts `slipway serve` in the background and connects. The server
+  keeps running until `slipway stop`, also with no client attached.
 - A-4 Remote: the goal is to run the server (and the agents) on a remote
-  machine and attach the TUI from your own over SSH. `atlas connect` bridges
-  stdin/stdout to the local socket; `atlas --remote <ssh-host>` runs
-  `ssh <ssh-host> atlas connect` and speaks the same protocol through it. No
+  machine and attach the TUI from your own over SSH. `slipway connect` bridges
+  stdin/stdout to the local socket; `slipway --remote <ssh-host>` runs
+  `ssh <ssh-host> slipway connect` and speaks the same protocol through it. No
   extra port or auth: SSH is the auth.
-- A-7 A client (the TUI, `atlas connect`) that finds a server built before
+- A-7 A client (the TUI, `slipway connect`) that finds a server built before
   itself, or one too old to say (`stats` has no `build`), stops it and starts
   its own build's server, and says so.
-- A-6 `atlas stop` asks the server to exit; `atlas status` says whether one runs.
+- A-8 Renamed from atlas: the first server started finds `~/.local/state/atlas`
+  and, when `~/.local/state/slipway` doesn't exist and `$SLIPWAY_DATA_DIR` isn't
+  set, moves it there (sections, names, notes keep).
+- A-6 `slipway stop` asks the server to exit; `slipway status` says whether one runs.
 - A-5 No polling in the client. The server polls only while at least one
   client is subscribed, except reading facts files (cheap).
 
@@ -46,8 +49,8 @@ server on another machine, can come later without changing the server.
 - H-2 An adapter only describes: commands to run, which process names are
   its own, where its history is and how to read it. The server runs
   everything, so the process cap, timeouts, `GIT_OPTIONAL_LOCKS=0` and
-  `atlas stats` cover all of it.
-- H-3 `atlas harness <name> <part> [arg]` prints what an adapter says, for
+  `slipway stats` cover all of it.
+- H-3 `slipway harness <name> <part> [arg]` prints what an adapter says, for
   scripts and the tmux picker:
 
 | part | claude | pi |
@@ -60,18 +63,18 @@ server on another machine, can come later without changing the server.
 | history | `~/.claude/projects/<cwd>/<id>.jsonl` | `~/.pi/agent/sessions/--<cwd>--/<time>_<id>.jsonl` |
 | background | `claude agents --json`, `claude attach <id>` | none |
 
-- H-4 An unknown harness: `atlas: unknown harness "<name>" (known: claude, pi)`
+- H-4 An unknown harness: `slipway: unknown harness "<name>" (known: claude, pi)`
   on stderr, exit 2.
-- H-5 `atlas harness list` prints the known harnesses, one per line.
+- H-5 `slipway harness list` prints the known harnesses, one per line.
 
 ## Facts: what sessions report (V2-10 … V2-19)
 
-- F-1 Facts live in `$ATLAS_STATE_DIR`, default `$CLAUDE_STATUS_DIR`, else
+- F-1 Facts live in `$SLIPWAY_STATE_DIR`, default `$CLAUDE_STATUS_DIR`, else
   `~/.cache/claude-status`: the folder claude-status writes today. One file
   per session, `<dir>/<session_id>`, and `<dir>/touched/<session_id>`.
-  atlas reads what claude-status writes now, so it works before any hook
+  slipway reads what claude-status writes now, so it works before any hook
   changes.
-- F-2 `atlas report` reads one report from stdin (V2-11): `harness`,
+- F-2 `slipway report` reads one report from stdin (V2-11): `harness`,
   `session_id` (required), `state` (`working`, `input`, `done`,
   `ended`), `cwd`, `pid`, `pane`, `transcript`, `title`, `detail`,
   `prompt`, `edited` (paths a tool wrote), `commands` (shell commands it ran).
@@ -100,9 +103,9 @@ server on another machine, can come later without changing the server.
 - F-9 Temp folders (`/tmp/`, `/private/tmp/`, `/var/folders/`,
   `/private/var/folders/`) are left out, unless a file was edited there
   and the session's own cwd is a temp folder too (V2-15).
-- F-10 A bad report: `atlas report: invalid report: <reason>` on stderr,
+- F-10 A bad report: `slipway report: invalid report: <reason>` on stderr,
   exit 1, nothing written.
-- F-11 `atlas hook claude` is Claude Code's reporter (V2-13): it takes Claude's
+- F-11 `slipway hook claude` is Claude Code's reporter (V2-13): it takes Claude's
   hook JSON on stdin and turns it into a report. `SessionStart` → done,
   `UserPromptSubmit` and `PostToolUse` → working, `Notification` → input
   (not `idle_prompt`, which is ignored; `message` is the detail), `Stop` →
@@ -117,16 +120,16 @@ server on another machine, can come later without changing the server.
   (Bash) or path (file tools), read from the end of the transcript; cleaned
   as in F-3.
 - F-12 A hook never disturbs the harness (V2-18): on any failure it prints
-  `atlas hook: <reason>` on stderr and exits 0.
+  `slipway hook: <reason>` on stderr and exits 0.
 - F-13 Pi's reporter is a Pi extension shipped in `reporters/pi/` that pipes
-  reports to `atlas report`: `session_start` → done, `agent_start` →
+  reports to `slipway report`: `session_start` → done, `agent_start` →
   working, `ui_prompt_start` → input until `ui_prompt_end`,
   `agent_settled` → done, `session_shutdown` → ended; `edit`/`write`
   → edited, `bash` → commands. It only runs in the interactive TUI.
 
 ## Sessions
 
-- S-1 `atlas sessions --json` prints the live sessions as a JSON array of
+- S-1 `slipway sessions --json` prints the live sessions as a JSON array of
   session files (F-3), sorted input, done, working; within a state, the one
   that entered it last first (`since`, newest first), then by session id.
 - S-2 A session whose `pid` is set and no longer runs is dead: its file is
@@ -139,7 +142,7 @@ server on another machine, can come later without changing the server.
 
 ## Conversation history (ALL-1 … ALL-7)
 
-- HI-1 `atlas history --json` lists every conversation on disk of every
+- HI-1 `slipway history --json` lists every conversation on disk of every
   harness whose folder exists, newest first: `harness`, `id`, `cwd`,
   `title`, `file`, `modified` (unix seconds).
 - HI-2 cwd: Claude, the first `"cwd"` in the file; Pi, the `cwd` of its
@@ -157,7 +160,7 @@ server on another machine, can come later without changing the server.
 ## Model and TUI (SB-, ALL-, SEC-)
 
 The TUI runs in its own tmux window. `⏎` switches the client to the
-session's pane; a tmux key bound by the user switches back (`atlas tmux-key`
+session's pane; a tmux key bound by the user switches back (`slipway tmux-key`
 prints a binding to paste into tmux.conf).
 
 The TUI shows what nvim-atlas's sidebar shows, in a full-screen terminal app,
@@ -180,7 +183,7 @@ with the same keys where they make sense:
   cancelled and timed out fail, commit statuses read from `state` (PR-1 …
   PR-5, fixes GAP-6). One `gh pr list --limit 200` per GitHub repo (fixes
   GAP-5). A failed `gh` keeps the last known PRs (fixes GAP-16).
-- T-5 `atlas parse prs` reads `gh pr list --json
+- T-5 `slipway parse prs` reads `gh pr list --json
   headRefName,number,url,state,isDraft,reviewDecision,statusCheckRollup`
   on stdin and prints `[{"branch","number","url","kind","ci"}]` with kind
   `merged`, `closed`, `draft`, `approved`, `changes_requested`,
@@ -196,7 +199,7 @@ with the same keys where they make sense:
   harness is installed (V2-23).
 - T-7 When rows move, the cursor stays on its row (SB-18).
 - T-8 Sections, assignments, folds and names survive restarts, stored in
-  `~/.local/state/atlas/` (`sections.json`, `names.json`, `notes/`).
+  `~/.local/state/slipway/` (`sections.json`, `names.json`, `notes/`).
 
 ## Jumping in and starting work (VW-, ST-)
 
@@ -220,8 +223,8 @@ with the same keys where they make sense:
 Like nvim-atlas's live view: the session runs next to the sidebar, in the
 same tmux window, and you type into it directly.
 
-- VW-1 Local and inside tmux, the atlas window has two panes: the sidebar on
-  the left, `$ATLAS_SIDEBAR_WIDTH` columns (default 48, kept when the window
+- VW-1 Local and inside tmux, the slipway window has two panes: the sidebar on
+  the left, `$SLIPWAY_SIDEBAR_WIDTH` columns (default 48, kept when the window
   resizes or a view changes), and the view slot on the right. Created when the
   TUI starts; the slot shows a placeholder ("⏎ on a session shows it here").
 - VW-2 `⏎` on a session with a pane in this tmux server swaps that pane into
@@ -231,7 +234,7 @@ same tmux window, and you type into it directly.
 - VW-3 `⏎` on another session first swaps the shown one back, then swaps the
   new one in. `⏎` on the session already shown only focuses the view.
 - VW-4 Back to the sidebar with tmux's own pane keys (`select-pane -L`);
-  `atlas tmux-key` also prints a binding for it. The cursor stays on the
+  `slipway tmux-key` also prints a binding for it. The cursor stays on the
   session's row.
 - VW-5 Background sessions (no pane): `⏎` runs the harness's attach command
   in the view slot; switching away or quitting ends it (the session keeps
@@ -239,7 +242,7 @@ same tmux window, and you type into it directly.
 - VW-6 Resumed conversations (J-5), new worktrees (J-3) and untracked panes
   open in the view the same way.
 - VW-7 Quitting the TUI swaps the shown pane back and removes the view slot.
-  If atlas died while a pane was lent, the next start swaps it back (the
+  If slipway died while a pane was lent, the next start swaps it back (the
   placeholder remembers which pane it stands for).
 - VW-8 A shown session that ends (pane closed, `X`) leaves the placeholder
   in the slot; nothing else moves.
@@ -279,10 +282,10 @@ What a client that can't show tmux panes itself needs (the GUI, a remote TUI).
 A desktop app that is only a client of the server, like the TUI.
 
 - G-1 Tauri 2 app in `gui/`: Bun + Vite + React + TypeScript front end, a
-  small Rust shell. The shell spawns `atlas connect` (starting `atlas serve`
-  first when `atlas status` says none runs) or `ssh <host> atlas connect`
+  small Rust shell. The shell spawns `slipway connect` (starting `slipway serve`
+  first when `slipway status` says none runs) or `ssh <host> slipway connect`
   (remote, chosen in the app), and passes JSON lines both ways. It knows
-  nothing else about atlas.
+  nothing else about slipway.
 - G-2 Left: the same tree as the TUI (sections, repo groups, sessions with
   their worktrees, untracked panes, idle worktrees, All sessions), states,
   times, PR and CI, notes counts. Right: the selected session's pane, live,
@@ -310,7 +313,7 @@ A desktop app that is only a client of the server, like the TUI.
 - G-7 The model carries what the design needs: a session's `detail` (why it
   waits), `last_prompt` and `branch`; a worktree's lines `added`/`removed`
   against its review base.
-- G-5 Built with `bun run tauri build` into `atlas.app`; `bun run tauri dev`
+- G-5 Built with `bun run tauri build` into `slipway.app`; `bun run tauri dev`
   for development.
 
 ## Review and notes (RV-, NT-)
@@ -326,7 +329,7 @@ A desktop app that is only a client of the server, like the TUI.
   compared with HEAD: only its uncommitted work counts as changes and shows
   in the review (before: the empty tree, so the whole repo showed as added).
   A repo without commits still compares with the empty tree.
-- R-2 `atlas parse diff` reads `git diff` output on stdin and prints its
+- R-2 `slipway parse diff` reads `git diff` output on stdin and prints its
   files as JSON: `path`, `old_path`, `status` (M, A, D, R), `added`,
   `removed`, and `hunks` with `old_start`, `new_start` and `lines`
   (`kind` `+`, `-` or ` `, `old`, `new`, `text`). Lines inside a hunk
@@ -335,13 +338,13 @@ A desktop app that is only a client of the server, like the TUI.
 - R-3 `v` opens `nvim -c "DiffviewOpen <merge base>"` in the worktree, in a new tmux window.
 - R-4 `a` in the review adds a note on the line or a selected range (new
   side; a removed line attaches to where it was). Notes show under their line.
-- R-5 Notes are stored in `$ATLAS_DATA_DIR` (default `~/.local/state/atlas`), per session (`notes/<session_id>.json`; an idle
+- R-5 Notes are stored in `$SLIPWAY_DATA_DIR` (default `~/.local/state/slipway`), per session (`notes/<session_id>.json`; an idle
   worktree uses an id from its path): `[{"worktree","file","start","end",
   "text"}]`.
-- R-6 `atlas notes message <id>` prints the message `s` sends: per
+- R-6 `slipway notes message <id>` prints the message `s` sends: per
   worktree, `## <worktree folder name>`, then `- <file>:<line>: <text>` or
   `- <file>:<start>-<end>: <text>`, worktrees in the order of their first
-  note, a blank line between them. No notes: `atlas: no notes for <id>` on
+  note, a blank line between them. No notes: `slipway: no notes for <id>` on
   stderr, exit 1.
 - R-7 `s` pastes that message into the session's pane as a bracketed paste,
   presses Enter and clears the notes. Only when the session is `done`;
@@ -374,11 +377,11 @@ A desktop app that is only a client of the server, like the TUI.
 - P-1 Built for ~100 repos and ~40 worktrees in one repo: worktrees with a
   live session are checked every poll (5 s); others when their index or HEAD
   changes, else every 60 s. PRs every 30 s.
-- P-2 Every process atlas starts has a timeout (10 s, `gh` 30 s) and at most
+- P-2 Every process slipway starts has a timeout (10 s, `gh` 30 s) and at most
   4 run at once; session state goes first. All git runs with
   `GIT_OPTIONAL_LOCKS=0`.
 - P-3 A refresh asked for while one runs runs right after it (fixes GAP-27).
-- P-4 `atlas stats` prints, from the server: processes started per command,
+- P-4 `slipway stats` prints, from the server: processes started per command,
   their total time, timeouts, and the server's own CPU time.
 - P-5 A missing tool (`gh`, `wt`, a harness) turns its feature off with one
   message, not one per poll (fixes GAP-15).
@@ -400,7 +403,7 @@ A desktop app that is only a client of the server, like the TUI.
 
 ## Open questions
 
-- [x] Server lifetime: runs until `atlas stop`.
+- [x] Server lifetime: runs until `slipway stop`.
 - [x] Where the TUI lives: its own tmux window.
 - [x] Side by side (`v`): `nvim` with diffview.
-- [x] Should `atlas hook claude` replace `claude-status hook` now? Only once atlas is stable; until then claude-status keeps writing the facts atlas reads.
+- [x] Should `slipway hook claude` replace `claude-status hook` now? Only once slipway is stable; until then claude-status keeps writing the facts slipway reads.

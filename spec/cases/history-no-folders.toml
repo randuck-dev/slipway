@@ -1,4 +1,4 @@
-bin.name = "atlas"
+bin.name = "slipway"
 args = ["history","--json"]
 status.code = 0
 fs.sandbox = true

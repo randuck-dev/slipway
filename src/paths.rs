@@ -1,4 +1,4 @@
-//! Where atlas keeps things.
+//! Where slipway keeps things.
 use std::path::PathBuf;
 
 pub fn home() -> PathBuf {
@@ -7,9 +7,9 @@ pub fn home() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("/"))
 }
 
-/// Facts dir (spec F-1): $ATLAS_STATE_DIR, else $CLAUDE_STATUS_DIR, else ~/.cache/claude-status.
+/// Facts dir (spec F-1): $SLIPWAY_STATE_DIR, else $CLAUDE_STATUS_DIR, else ~/.cache/claude-status.
 pub fn state_dir() -> PathBuf {
-    for var in ["ATLAS_STATE_DIR", "CLAUDE_STATUS_DIR"] {
+    for var in ["SLIPWAY_STATE_DIR", "CLAUDE_STATUS_DIR"] {
         if let Some(v) = std::env::var_os(var).filter(|v| !v.is_empty()) {
             return PathBuf::from(v);
         }
@@ -17,25 +17,37 @@ pub fn state_dir() -> PathBuf {
     home().join(".cache/claude-status")
 }
 
-/// The user's own data (spec T-8, R-5): $ATLAS_DATA_DIR, else ~/.local/state/atlas.
+/// The user's own data (spec T-8, R-5): $SLIPWAY_DATA_DIR, else ~/.local/state/slipway.
 pub fn data_dir() -> PathBuf {
-    std::env::var_os("ATLAS_DATA_DIR")
+    std::env::var_os("SLIPWAY_DATA_DIR")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|| home().join(".local/state/atlas"))
+        .unwrap_or_else(|| home().join(".local/state/slipway"))
 }
 
-/// Server socket (spec A-2): $ATLAS_SOCKET, else ~/.cache/atlas/atlas.sock.
+/// A-8: the first server after the rename moves ~/.local/state/atlas (sections,
+/// names, notes) to the default data dir, when that does not exist yet.
+pub fn migrate_old_data() {
+    if std::env::var_os("SLIPWAY_DATA_DIR").is_some_and(|v| !v.is_empty()) {
+        return;
+    }
+    let (old, new) = (home().join(".local/state/atlas"), data_dir());
+    if old.is_dir() && !new.exists() {
+        let _ = std::fs::rename(&old, &new);
+    }
+}
+
+/// Server socket (spec A-2): $SLIPWAY_SOCKET, else ~/.cache/slipway/slipway.sock.
 pub fn socket() -> PathBuf {
-    std::env::var_os("ATLAS_SOCKET")
+    std::env::var_os("SLIPWAY_SOCKET")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|| home().join(".cache/atlas/atlas.sock"))
+        .unwrap_or_else(|| home().join(".cache/slipway/slipway.sock"))
 }
 
 /// When this binary was built (unix seconds), for spotting an older server (A-7).
 pub fn build() -> u64 {
-    env!("ATLAS_BUILD").parse().unwrap_or(0)
+    env!("SLIPWAY_BUILD").parse().unwrap_or(0)
 }
 
 pub fn now() -> i64 {

@@ -1,4 +1,4 @@
-//! `atlas sessions` (spec S-1 … S-3).
+//! `slipway sessions` (spec S-1 … S-3).
 use crate::facts::{self, SessionFile};
 use std::path::Path;
 
@@ -31,7 +31,7 @@ pub fn live_sessions_in(dir: &Path) -> Vec<SessionFile> {
     sessions
 }
 
-/// `atlas sessions --json [--no-tmux]` (spec S-1 … S-3). For now both modes
+/// `slipway sessions --json [--no-tmux]` (spec S-1 … S-3). For now both modes
 /// list the facts; the tmux parts belong to the server.
 pub fn cmd_sessions(_no_tmux: bool) -> i32 {
     let sessions = {
@@ -45,7 +45,7 @@ pub fn cmd_sessions(_no_tmux: bool) -> i32 {
             0
         }
         Err(e) => {
-            eprintln!("atlas sessions: {e}");
+            eprintln!("slipway sessions: {e}");
             1
         }
     }

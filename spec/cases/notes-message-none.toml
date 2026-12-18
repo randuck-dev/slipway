@@ -1,5 +1,5 @@
-bin.name = "atlas"
+bin.name = "slipway"
 args = ["notes","message","s2"]
 status.code = 1
 fs.sandbox = true
-env.add.ATLAS_DATA_DIR = "data"
+env.add.SLIPWAY_DATA_DIR = "data"

@@ -13,7 +13,7 @@ pub struct Note {
     pub text: String,
 }
 
-/// `$ATLAS_DATA_DIR/notes/<id>.json` (spec R-5); ids that could leave the folder are refused.
+/// `$SLIPWAY_DATA_DIR/notes/<id>.json` (spec R-5); ids that could leave the folder are refused.
 fn file(id: &str) -> Result<PathBuf, String> {
     if id.is_empty() || id.contains(['/', '\\']) || id.starts_with('.') {
         return Err(format!("bad notes id \"{id}\""));
@@ -124,7 +124,7 @@ pub fn message(notes: &[Note], only_worktree: Option<&str>) -> Option<String> {
     Some(blocks.join("\n\n"))
 }
 
-/// `atlas notes message <id>` (spec R-6).
+/// `slipway notes message <id>` (spec R-6).
 pub fn cmd_message(id: &str) -> i32 {
     match message(&load(id), None) {
         Some(m) => {
@@ -132,7 +132,7 @@ pub fn cmd_message(id: &str) -> i32 {
             0
         }
         None => {
-            eprintln!("atlas: no notes for {id}");
+            eprintln!("slipway: no notes for {id}");
             1
         }
     }

@@ -1,4 +1,4 @@
-bin.name = "atlas"
+bin.name = "slipway"
 args = ["parse","prs"]
 status.code = 1
 fs.sandbox = true

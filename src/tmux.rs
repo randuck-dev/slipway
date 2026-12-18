@@ -78,22 +78,22 @@ pub struct Background {
 }
 
 /// A pane as the session view sees it (VW-1 … VW-8): where it is, how wide, and
-/// the marks atlas put on it (empty when unset).
+/// the marks slipway put on it (empty when unset).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ViewPane {
     pub id: String,
     pub window_id: String,
     pub width: u16,
     pub window_width: u16,
-    /// `@atlas_slot`: this pane is the view slot (placeholder) of the atlas pane named here.
+    /// `@slipway_slot`: this pane is the view slot (placeholder) of the slipway pane named here.
     pub slot: String,
-    /// `@atlas_placeholder_for`: this pane stands in for the lent pane named here.
+    /// `@slipway_placeholder_for`: this pane stands in for the lent pane named here.
     pub placeholder_for: String,
-    /// `@atlas_owner`: the atlas pane the marks above belong to.
+    /// `@slipway_owner`: the slipway pane the marks above belong to.
     pub owner: String,
 }
 
-const VIEW_FORMAT: &str = "#{pane_id}\t#{window_id}\t#{pane_width}\t#{window_width}\t#{@atlas_slot}\t#{@atlas_placeholder_for}\t#{@atlas_owner}";
+const VIEW_FORMAT: &str = "#{pane_id}\t#{window_id}\t#{pane_width}\t#{window_width}\t#{@slipway_slot}\t#{@slipway_placeholder_for}\t#{@slipway_owner}";
 
 /// Parses `list-panes -a -F` with `VIEW_FORMAT`; bad lines are skipped.
 pub fn parse_view_panes(text: &str) -> Vec<ViewPane> {
@@ -480,7 +480,7 @@ impl Tmux {
     /// `ignore-size` keeps it from ever resizing a window. It is not
     /// `read-only`: tmux lets commands from other processes (`send-keys`,
     /// `new-window`) pick the attached client as theirs and would refuse
-    /// them all; atlas never writes to its stdin. Piped stdin and stdout; the
+    /// them all; slipway never writes to its stdin. Piped stdin and stdout; the
     /// caller spawns it.
     pub fn control_command(&self, session: &str) -> std::process::Command {
         let mut cmd = std::process::Command::new("tmux");
@@ -829,14 +829,14 @@ fn chunks(s: &str, max: usize) -> Vec<&str> {
     out
 }
 
-/// What `atlas tmux-key` prints: the binding, with a comment.
+/// What `slipway tmux-key` prints: the binding, with a comment.
 pub fn tmux_key_text() -> String {
-    "# atlas: prefix + a jumps back to atlas's sidebar (the window named \"atlas\" in the current session, left pane).\n\
-     bind-key a select-window -t :=atlas \\; select-pane -t ':=atlas.{top-left}'\n"
+    "# slipway: prefix + a jumps back to slipway's sidebar (the window named \"slipway\" in the current session, left pane).\n\
+     bind-key a select-window -t :=slipway \\; select-pane -t ':=slipway.{top-left}'\n"
         .to_string()
 }
 
-/// `atlas tmux-key`: prints a tmux binding that jumps back to atlas.
+/// `slipway tmux-key`: prints a tmux binding that jumps back to slipway.
 pub fn cmd_tmux_key() -> i32 {
     print!("{}", tmux_key_text());
     0
@@ -989,7 +989,7 @@ mod tests {
         fn start() -> Option<Server> {
             Command::new("tmux").arg("-V").output().ok()?;
             let id = format!("{:x}", fastrand::u32(..));
-            let dir = std::path::PathBuf::from(format!("/tmp/atlas-t{id}"));
+            let dir = std::path::PathBuf::from(format!("/tmp/slipway-t{id}"));
             std::fs::create_dir_all(&dir).ok()?;
             let name = format!("at{id}");
             let ok = Command::new("tmux")
@@ -1071,14 +1071,14 @@ mod tests {
         let t = tmux_key_text();
         assert!(t.contains("select-pane"), "{t}");
         let s = server!();
-        let file = s.dir.join("atlas.conf");
+        let file = s.dir.join("slipway.conf");
         std::fs::write(&file, &t).unwrap();
         s.tmux
             .run(&["source-file", file.to_str().unwrap()])
             .expect("tmux reads the binding");
         let keys = s.tmux.run(&["list-keys", "-T", "prefix"]).unwrap();
         assert!(
-            keys.contains("select-pane") && keys.contains("atlas"),
+            keys.contains("select-pane") && keys.contains("slipway"),
             "{keys}"
         );
     }
@@ -1101,11 +1101,13 @@ mod tests {
         assert_eq!(win(&right), w.window_id);
         assert_eq!(win(&w.pane_id), win("%0"));
         s.tmux
-            .set_pane_option(&right, "@atlas_slot", Some("%0"))
+            .set_pane_option(&right, "@slipway_slot", Some("%0"))
             .unwrap();
         let panes = s.tmux.view_panes().unwrap();
         assert_eq!(panes.iter().find(|p| p.id == right).unwrap().slot, "%0");
-        s.tmux.set_pane_option(&right, "@atlas_slot", None).unwrap();
+        s.tmux
+            .set_pane_option(&right, "@slipway_slot", None)
+            .unwrap();
         s.tmux.respawn(&right, &sh("echo three; sleep 99")).unwrap();
         assert!(s.wait_for(&right, "three"));
         s.tmux.resize_width("%0", 20).unwrap();
@@ -1155,8 +1157,8 @@ mod tests {
     #[test]
     fn no_server_means_no_panes() {
         let t = Tmux::new(Runner::new())
-            .with_socket("atlas-never-started")
-            .with_env("TMUX_TMPDIR", "/tmp/atlas-t-empty");
+            .with_socket("slipway-never-started")
+            .with_env("TMUX_TMPDIR", "/tmp/slipway-t-empty");
         assert_eq!(t.list_panes(), Ok(Vec::new()));
     }
 

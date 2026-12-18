@@ -8,7 +8,7 @@ export type SeenMap = Record<string, number>;
 /** How long a finished session must be on screen to count as seen. */
 export const SEEN_AFTER_MS = 3000;
 const KEEP_S = 14 * 86400;
-const KEY = "atlas.seen";
+const KEY = "slipway.seen";
 
 export const seenKey = (s: Pick<Session, "id" | "since">): string => s.id + ":" + s.since;
 

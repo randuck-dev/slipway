@@ -1,26 +1,26 @@
 //! The session view next to the sidebar (spec VW-1 … VW-9, J-1).
 //!
-//! The atlas window has two panes: the sidebar (this TUI) and the view slot.
+//! The slipway window has two panes: the sidebar (this TUI) and the view slot.
 //! Showing a session swaps its real pane into the slot with `swap-pane`; the slot's
 //! placeholder takes its place at home and remembers which pane it stands for
-//! (pane option `@atlas_placeholder_for`), so a crashed atlas can be repaired on the
-//! next start (VW-7). All marks carry `@atlas_owner` (the sidebar pane), so a second
-//! atlas never repairs the first one's panes.
+//! (pane option `@slipway_placeholder_for`), so a crashed slipway can be repaired on the
+//! next start (VW-7). All marks carry `@slipway_owner` (the sidebar pane), so a second
+//! slipway never repairs the first one's panes.
 use crate::harness;
 use crate::proc::Runner;
 use crate::tmux::{Tmux, ViewPane, is_pane_id};
 use std::collections::HashSet;
 
-/// Sidebar columns when `ATLAS_SIDEBAR_WIDTH` is unset or bad (VW-1).
+/// Sidebar columns when `SLIPWAY_SIDEBAR_WIDTH` is unset or bad (VW-1).
 pub const DEFAULT_WIDTH: u16 = 48;
 /// The view keeps at least this many columns when the window is narrow.
 const MIN_VIEW: u16 = 10;
 const IDLE_TEXT: &str = "⏎ on a session shows it here";
-const LENT_TEXT: &str = "shown in atlas";
+const LENT_TEXT: &str = "shown in slipway";
 
-const OPT_SLOT: &str = "@atlas_slot";
-const OPT_FOR: &str = "@atlas_placeholder_for";
-const OPT_OWNER: &str = "@atlas_owner";
+const OPT_SLOT: &str = "@slipway_slot";
+const OPT_FOR: &str = "@slipway_placeholder_for";
+const OPT_OWNER: &str = "@slipway_owner";
 
 /// Sleeps with a dim message in the middle, redrawn on resize.
 const PLACEHOLDER_SCRIPT: &str = r#"txt=$1
@@ -40,7 +40,7 @@ pub fn placeholder_argv(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Sidebar width from `ATLAS_SIDEBAR_WIDTH`: a number from 10 up, else 48 (VW-1).
+/// Sidebar width from `SLIPWAY_SIDEBAR_WIDTH`: a number from 10 up, else 48 (VW-1).
 pub fn sidebar_width(env: Option<&str>) -> u16 {
     env.and_then(|v| v.trim().parse::<u16>().ok())
         .filter(|w| *w >= 10)
@@ -60,7 +60,7 @@ pub struct View {
     tmux: Tmux,
     /// The sidebar pane: this TUI.
     own: String,
-    /// The tmux client the TUI runs in, switched back to atlas after a show.
+    /// The tmux client the TUI runs in, switched back to slipway after a show.
     client: Option<String>,
     width: u16,
     /// The pane in the slot's place (a placeholder, or the lent pane).
@@ -72,8 +72,8 @@ fn find<'a>(panes: &'a [ViewPane], id: &str) -> Option<&'a ViewPane> {
     panes.iter().find(|p| p.id == id)
 }
 
-/// Swaps back panes lent by a dead atlas and removes its slots (VW-7). Marks of
-/// a live atlas (owner pane still exists, and isn't ours) are left alone.
+/// Swaps back panes lent by a dead slipway and removes its slots (VW-7). Marks of
+/// a live slipway (owner pane still exists, and isn't ours) are left alone.
 fn repair(tmux: &Tmux, own: &str) -> Result<(), String> {
     let panes = tmux.view_panes().map_err(|e| e.to_string())?;
     let ids: HashSet<&str> = panes.iter().map(|p| p.id.as_str()).collect();
@@ -102,11 +102,11 @@ impl View {
         if std::env::var_os("TMUX").is_none() || !is_pane_id(&pane) {
             return Ok(None);
         }
-        let width = sidebar_width(std::env::var("ATLAS_SIDEBAR_WIDTH").ok().as_deref());
+        let width = sidebar_width(std::env::var("SLIPWAY_SIDEBAR_WIDTH").ok().as_deref());
         View::start(Tmux::new(Runner::new()), &pane, client, width).map(Some)
     }
 
-    /// Repairs leftovers, then splits the atlas window (VW-1, VW-7).
+    /// Repairs leftovers, then splits the slipway window (VW-1, VW-7).
     pub fn start(
         tmux: Tmux,
         own: &str,
@@ -150,7 +150,7 @@ impl View {
         Ok(())
     }
 
-    /// Marks a pane as this atlas's idle slot placeholder.
+    /// Marks a pane as this slipway's idle slot placeholder.
     fn mark_idle(&self, pane: &str) {
         let t = &self.tmux;
         let _ = t.set_pane_option(pane, OPT_FOR, None);
@@ -197,7 +197,7 @@ impl View {
         let _ = self.tmux.set_zoom(&self.own, zoomed);
     }
 
-    /// Gives the view's pane focus, and brings the client back to the atlas window.
+    /// Gives the view's pane focus, and brings the client back to the slipway window.
     fn focus(&self, pane: &str) {
         match &self.client {
             Some(c) => {
@@ -221,7 +221,7 @@ impl View {
         let target = find(&panes, pane).ok_or_else(|| format!("pane {pane} no longer exists"))?;
         let home = find(&panes, &self.own).map(|p| p.window_id.clone());
         if home.as_deref() == Some(target.window_id.as_str()) {
-            return Err(format!("{pane} is in the atlas window already"));
+            return Err(format!("{pane} is in the slipway window already"));
         }
         self.restore();
         let slot = self.ensure_slot()?;
@@ -265,7 +265,7 @@ impl View {
         self.show_command(session_id, &argv)
     }
 
-    /// The slot runs `argv` until something else is shown or atlas quits (VW-5).
+    /// The slot runs `argv` until something else is shown or slipway quits (VW-5).
     fn show_command(&mut self, key: &str, argv: &[String]) -> Result<(), String> {
         self.restore();
         let slot = self.ensure_slot()?;
@@ -378,7 +378,7 @@ mod tests {
         fn start() -> Option<Srv> {
             Command::new("tmux").arg("-V").output().ok()?;
             let id = format!("{:x}", fastrand::u32(..));
-            let dir = std::path::PathBuf::from(format!("/tmp/atlas-v{id}"));
+            let dir = std::path::PathBuf::from(format!("/tmp/slipway-v{id}"));
             std::fs::create_dir_all(&dir).ok()?;
             let name = format!("av{id}");
             let s = Srv {
@@ -506,8 +506,8 @@ mod tests {
     fn start_splits_the_window_and_sets_the_sidebar_width() {
         let s = srv!();
         let v = s.view();
-        let atlas = s.window_of("%0");
-        assert_eq!(s.in_window(&atlas), 2);
+        let slipway = s.window_of("%0");
+        assert_eq!(s.in_window(&slipway), 2);
         assert_eq!(s.pane("%0").map(|p| p.width), Some(30));
         let slot = v.slot.clone().expect("slot");
         let p = s.pane(&slot).expect("slot pane");
@@ -519,15 +519,15 @@ mod tests {
     fn show_swaps_the_real_pane_in_and_leaves_a_marked_placeholder() {
         let s = srv!();
         let mut v = s.view();
-        let atlas = s.window_of("%0");
+        let slipway = s.window_of("%0");
         let p = s.window(SESSION);
         let home = s.window_of(&p);
         assert!(s.wait_text(&p, "hello-from-session"));
         v.show_pane(&p).expect("show");
         assert_eq!(
             s.window_of(&p),
-            atlas,
-            "the real pane is in the atlas window"
+            slipway,
+            "the real pane is in the slipway window"
         );
         assert!(
             s.wait_text(&p, "hello-from-session"),
@@ -539,7 +539,7 @@ mod tests {
             .find(|x| x.placeholder_for == p)
             .expect("placeholder");
         assert_eq!(q.window_id, home);
-        assert!(s.wait_text(&q.id, "shown in atlas"), "{}", s.text(&q.id));
+        assert!(s.wait_text(&q.id, "shown in slipway"), "{}", s.text(&q.id));
         assert_eq!(v.shown_pane(), Some(p.as_str()));
         assert_eq!(s.pane("%0").map(|x| x.width), Some(30));
     }
@@ -548,15 +548,15 @@ mod tests {
     fn showing_another_session_swaps_the_first_back() {
         let s = srv!();
         let mut v = s.view();
-        let atlas = s.window_of("%0");
+        let slipway = s.window_of("%0");
         let (a, b) = (s.window(SESSION), s.window(SESSION));
         let (home_a, home_b) = (s.window_of(&a), s.window_of(&b));
         v.show_pane(&a).expect("a");
         v.show_pane(&b).expect("b");
         assert_eq!(s.window_of(&a), home_a);
-        assert_eq!(s.window_of(&b), atlas);
+        assert_eq!(s.window_of(&b), slipway);
         assert_eq!(s.in_window(&home_a), 1, "no placeholder left behind");
-        assert_eq!(s.in_window(&atlas), 2);
+        assert_eq!(s.in_window(&slipway), 2);
         let marks: Vec<_> = s
             .panes()
             .into_iter()
@@ -572,26 +572,26 @@ mod tests {
         );
         // ⏎ on the shown one again only focuses it (VW-3).
         v.show_pane(&b).expect("again");
-        assert_eq!(s.window_of(&b), atlas);
+        assert_eq!(s.window_of(&b), slipway);
     }
 
     #[test]
     fn a_lent_pane_that_ends_leaves_the_placeholder_in_the_slot() {
         let s = srv!();
         let mut v = s.view();
-        let atlas = s.window_of("%0");
+        let slipway = s.window_of("%0");
         let p = s.window(SESSION);
         let home = s.window_of(&p);
         v.show_pane(&p).expect("show");
         s.cmd(&["kill-pane", "-t", &p]).expect("kill");
         assert!(v.tick(), "tick notices");
-        assert_eq!(s.in_window(&atlas), 2);
+        assert_eq!(s.in_window(&slipway), 2);
         assert!(
             s.in_window(&home) == 0,
             "its old window is gone with the placeholder"
         );
         let slot = v.slot.clone().expect("slot");
-        assert_eq!(s.window_of(&slot), atlas);
+        assert_eq!(s.window_of(&slot), slipway);
         let q = s.pane(&slot).expect("pane");
         assert_eq!(q.placeholder_for, "");
         assert_eq!(q.slot, "%0");
@@ -600,7 +600,7 @@ mod tests {
     }
 
     #[test]
-    fn the_next_start_repairs_what_a_dead_atlas_lent() {
+    fn the_next_start_repairs_what_a_dead_slipway_lent() {
         let s = srv!();
         let p = s.window(SESSION);
         let home = s.window_of(&p);
@@ -641,15 +641,15 @@ mod tests {
     }
 
     #[test]
-    fn another_live_atlas_is_left_alone() {
+    fn another_live_slipway_is_left_alone() {
         let s = srv!();
         let p = s.window(SESSION);
         let other = s.window("cat");
         let mut v1 = View::start(s.tmux.clone(), &other, None, 30).expect("first");
         v1.show_pane(&p).expect("show");
-        let atlas1 = s.window_of(&p);
+        let slipway1 = s.window_of(&p);
         let _v2 = s.view();
-        assert_eq!(s.window_of(&p), atlas1, "still lent to the live one");
+        assert_eq!(s.window_of(&p), slipway1, "still lent to the live one");
         assert!(s.panes().iter().any(|x| x.placeholder_for == p));
     }
 
@@ -657,14 +657,14 @@ mod tests {
     fn closing_swaps_back_and_removes_the_slot() {
         let s = srv!();
         let mut v = s.view();
-        let atlas = s.window_of("%0");
+        let slipway = s.window_of("%0");
         let p = s.window(SESSION);
         let home = s.window_of(&p);
         v.show_pane(&p).expect("show");
         v.close();
         assert_eq!(s.window_of(&p), home);
         assert_eq!(s.in_window(&home), 1);
-        assert_eq!(s.in_window(&atlas), 1);
+        assert_eq!(s.in_window(&slipway), 1);
         assert!(
             s.panes()
                 .iter()
@@ -690,12 +690,12 @@ mod tests {
     fn the_sidebar_keeps_its_width_and_fits_a_narrow_window() {
         let s = srv!();
         let mut v = s.view();
-        let atlas = s.window_of("%0");
+        let slipway = s.window_of("%0");
         s.cmd(&["resize-pane", "-t", "%0", "-x", "60"])
             .expect("drag");
         v.tick();
         assert_eq!(s.pane("%0").map(|p| p.width), Some(30));
-        s.cmd(&["resize-window", "-t", &atlas, "-x", "35"])
+        s.cmd(&["resize-window", "-t", &slipway, "-x", "35"])
             .expect("narrow");
         v.tick();
         let w = s.pane("%0").map(|p| p.width).unwrap_or(0);

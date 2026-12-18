@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "atlas",
+  "productName": "slipway",
   "version": "0.1.0",
-  "identifier": "dk.randuck.atlas",
+  "identifier": "dk.randuck.slipway",
   "build": {
     "beforeDevCommand": "bun run dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "atlas",
+        "title": "slipway",
         "width": 1440,
         "height": 900,
         "minWidth": 900,

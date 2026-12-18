@@ -1,4 +1,4 @@
-//! `atlas parse prs` (spec T-4, T-5): gh pr list JSON → PR kind and CI.
+//! `slipway parse prs` (spec T-4, T-5): gh pr list JSON → PR kind and CI.
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -138,7 +138,7 @@ fn ci(checks: &[RawCheck]) -> &'static str {
     }
 }
 
-/// `atlas parse prs` (spec T-5).
+/// `slipway parse prs` (spec T-5).
 pub fn cmd_parse(stdin: &str) -> i32 {
     match parse_prs(stdin) {
         Ok(prs) => match serde_json::to_string_pretty(&prs) {
@@ -147,12 +147,12 @@ pub fn cmd_parse(stdin: &str) -> i32 {
                 0
             }
             Err(e) => {
-                eprintln!("atlas parse prs: {e}");
+                eprintln!("slipway parse prs: {e}");
                 1
             }
         },
         Err(e) => {
-            eprintln!("atlas parse prs: invalid input: {e}");
+            eprintln!("slipway parse prs: invalid input: {e}");
             1
         }
     }

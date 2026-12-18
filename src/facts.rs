@@ -1,5 +1,5 @@
 //! Session facts (spec F-1 … F-13): the session files and touched files in
-//! the state dir, `atlas report`, and finding a path's git worktree.
+//! the state dir, `slipway report`, and finding a path's git worktree.
 //!
 //! Everything here is plain file work: no git process is started (F-6).
 use crate::history::clean;
@@ -653,17 +653,17 @@ fn record_touched(
     write_json(&file, &touched)
 }
 
-/// `atlas report`: one report on stdin (spec F-2 … F-10). Returns the exit code.
+/// `slipway report`: one report on stdin (spec F-2 … F-10). Returns the exit code.
 pub fn cmd_report(stdin: &str) -> i32 {
     let result = Report::parse(stdin)
         .and_then(|r| {
             r.validate()?;
             Ok(r)
         })
-        .map_err(|e| format!("atlas report: invalid report: {e}"))
+        .map_err(|e| format!("slipway report: invalid report: {e}"))
         .and_then(|r| {
             apply_report(&crate::paths::state_dir(), &r, crate::paths::now())
-                .map_err(|e| format!("atlas report: {e}"))
+                .map_err(|e| format!("slipway report: {e}"))
         });
     match result {
         Ok(()) => 0,

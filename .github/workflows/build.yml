@@ -1,4 +1,4 @@
-# Builds atlas and its desktop app on every push to main (and by hand), and
+# Builds slipway and its desktop app on every push to main (and by hand), and
 # keeps the results as downloadable artifacts on the run's page.
 name: build
 
@@ -46,7 +46,7 @@ jobs:
           bun run build
 
   cli:
-    name: atlas (${{ matrix.target }})
+    name: slipway (${{ matrix.target }})
     needs: check
     strategy:
       fail-fast: false
@@ -68,13 +68,13 @@ jobs:
       - name: Package
         run: |
           mkdir -p dist
-          cp target/${{ matrix.target }}/release/atlas dist/
+          cp target/${{ matrix.target }}/release/slipway dist/
           cp LICENSE dist/
-          tar -C dist -czf atlas-${{ matrix.target }}.tar.gz atlas LICENSE
+          tar -C dist -czf slipway-${{ matrix.target }}.tar.gz slipway LICENSE
       - uses: actions/upload-artifact@v4
         with:
-          name: atlas-${{ matrix.target }}
-          path: atlas-${{ matrix.target }}.tar.gz
+          name: slipway-${{ matrix.target }}
+          path: slipway-${{ matrix.target }}.tar.gz
           retention-days: 30
 
   app:
@@ -98,10 +98,10 @@ jobs:
           cd gui/src-tauri/target/release/bundle/macos
           # Signed ad hoc (tauri.conf.json), not notarized: macOS asks once
           # (System Settings → Privacy & Security → Open Anyway), or run
-          # xattr -dr com.apple.quarantine atlas.app after unzipping.
-          ditto -c -k --keepParent atlas.app "$GITHUB_WORKSPACE/atlas-app-macos-arm64.zip"
+          # xattr -dr com.apple.quarantine slipway.app after unzipping.
+          ditto -c -k --keepParent slipway.app "$GITHUB_WORKSPACE/slipway-app-macos-arm64.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: atlas-app-macos-arm64
-          path: atlas-app-macos-arm64.zip
+          name: slipway-app-macos-arm64
+          path: slipway-app-macos-arm64.zip
           retention-days: 30

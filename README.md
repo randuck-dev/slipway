@@ -1,17 +1,17 @@
-# atlas
+# slipway
 
 One place to drive many coding-agent sessions (Claude Code, Pi) across many
 repos and git worktrees: see which sessions need you, jump into them, review
 what they changed, send them notes, start new work and clean up what landed.
 
-atlas is a **server** that watches your sessions, tmux and git, and
+slipway is a **server** that watches your sessions, tmux and git, and
 **clients** that show it: a terminal UI and a desktop app. The server can run
 on another machine (where your agents run) and you attach over SSH.
 
 ```
-sessions (Claude Code, Pi)        atlas serve                     clients
-  hooks ── atlas report ──▶  facts · tmux · git · gh  ◀── socket ──  atlas (TUI)
-  tmux panes ◀────────────── jump · stream · keys     ◀── ssh ─────  atlas.app (GUI)
+sessions (Claude Code, Pi)        slipway serve                     clients
+  hooks ── slipway report ──▶  facts · tmux · git · gh  ◀── socket ──  slipway (TUI)
+  tmux panes ◀────────────── jump · stream · keys     ◀── ssh ─────  slipway.app (GUI)
 ```
 
 ## Features
@@ -31,7 +31,7 @@ sessions (Claude Code, Pi)        atlas serve                     clients
   commands.
 - **Several harnesses.** Claude Code and Pi through small adapters.
 - **Built for scale.** ~100 repos and dozens of worktrees per repo; git runs
-  without taking locks, every process has a timeout, `atlas stats` shows
+  without taking locks, every process has a timeout, `slipway stats` shows
   where time goes.
 
 ## Install
@@ -40,17 +40,17 @@ Download from the latest successful run under **Actions → build**:
 
 | Artifact | What |
 |---|---|
-| `atlas-aarch64-apple-darwin` | `atlas` for Apple silicon Macs |
-| `atlas-x86_64-unknown-linux-gnu`, `atlas-aarch64-unknown-linux-gnu` | `atlas` for Linux (e.g. a remote host) |
-| `atlas-app-macos-arm64` | the desktop app |
+| `slipway-aarch64-apple-darwin` | `slipway` for Apple silicon Macs |
+| `slipway-x86_64-unknown-linux-gnu`, `slipway-aarch64-unknown-linux-gnu` | `slipway` for Linux (e.g. a remote host) |
+| `slipway-app-macos-arm64` | the desktop app |
 
-Put `atlas` on your `PATH`. The app is not signed yet: after unzipping, open
-it once with right-click → Open, or run `xattr -dr com.apple.quarantine atlas.app`.
+Put `slipway` on your `PATH`. The app is not signed yet: after unzipping, open
+it once with right-click → Open, or run `xattr -dr com.apple.quarantine slipway.app`.
 
 Or build from source (Rust stable, and Bun for the app):
 
 ```sh
-cargo build --release            # target/release/atlas
+cargo build --release            # target/release/slipway
 cd gui && bun install && bun run tauri build
 ```
 
@@ -63,11 +63,11 @@ sessions; `wt` (worktrunk) for new worktrees if you use it, else plain
 ## Use
 
 ```sh
-atlas                 # the TUI; starts the server when none runs
-atlas --remote host   # the TUI against a server on another machine (over SSH)
-atlas stop            # the server runs until you stop it
-atlas stats           # what the server spends time on
-atlas tmux-key        # a tmux binding that jumps back to the atlas window
+slipway                 # the TUI; starts the server when none runs
+slipway --remote host   # the TUI against a server on another machine (over SSH)
+slipway stop            # the server runs until you stop it
+slipway stats           # what the server spends time on
+slipway tmux-key        # a tmux binding that jumps back to the slipway window
 ```
 
 The desktop app connects to the local server the same way, or to a remote one
@@ -77,13 +77,13 @@ The desktop app connects to the local server the same way, or to a remote one
 
 Sessions report their state through hooks:
 
-- **Claude Code:** add `atlas hook claude` as the command for the
+- **Claude Code:** add `slipway hook claude` as the command for the
   `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `PostToolUse`, `Stop`
-  and `Notification` hooks in `~/.claude/settings.json`. atlas also reads the
+  and `Notification` hooks in `~/.claude/settings.json`. slipway also reads the
   files the `claude-status` script writes, so either works.
 - **Pi:** install the extension in `reporters/pi/`.
 
-Any harness can report with `atlas report` (JSON on stdin; see the spec).
+Any harness can report with `slipway report` (JSON on stdin; see the spec).
 
 ### Keys
 
@@ -106,15 +106,15 @@ In the app press `?` for the full key map; the essentials:
 
 | Variable | Default | |
 |---|---|---|
-| `ATLAS_SOCKET` | `~/.cache/atlas/atlas.sock` | server socket |
-| `ATLAS_STATE_DIR` | `$CLAUDE_STATUS_DIR`, else `~/.cache/claude-status` | session facts |
-| `ATLAS_DATA_DIR` | `~/.local/state/atlas` | sections, notes, names |
-| `ATLAS_TMUX_SOCKET` | (default tmux server) | use `tmux -L <name>` |
-| `ATLAS_SIDEBAR_WIDTH` | 48 | TUI sidebar width |
+| `SLIPWAY_SOCKET` | `~/.cache/slipway/slipway.sock` | server socket |
+| `SLIPWAY_STATE_DIR` | `$CLAUDE_STATUS_DIR`, else `~/.cache/claude-status` | session facts |
+| `SLIPWAY_DATA_DIR` | `~/.local/state/slipway` | sections, notes, names |
+| `SLIPWAY_TMUX_SOCKET` | (default tmux server) | use `tmux -L <name>` |
+| `SLIPWAY_SIDEBAR_WIDTH` | 48 | TUI sidebar width |
 
 ## Documentation
 
-- [`spec/SPEC.md`](spec/SPEC.md): what atlas does, behaviour by behaviour.
+- [`spec/SPEC.md`](spec/SPEC.md): what slipway does, behaviour by behaviour.
 - [`gui/docs/REVIEW.md`](gui/docs/REVIEW.md): the desktop app's design and key map.
 - [`docs/SANDBOX.md`](docs/SANDBOX.md): draft, sessions in Docker sandboxes.
 

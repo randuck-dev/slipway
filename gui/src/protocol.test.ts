@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { AtlasClient, base64ToBytes, bytesToBase64, textToBase64, type Transport } from "./protocol";
+import { SlipwayClient, base64ToBytes, bytesToBase64, textToBase64, type Transport } from "./protocol";
 
 function fake() {
   const sent: any[] = [];
@@ -17,7 +17,7 @@ function fake() {
 describe("client", () => {
   test("requests carry ids and resolve by id, out of order", async () => {
     const f = fake();
-    const c = new AtlasClient(f.t);
+    const c = new SlipwayClient(f.t);
     const a = c.request({ method: "snapshot" });
     const b = c.request({ method: "fold", params: { key: "all", folded: false } });
     expect(f.sent).toEqual([
@@ -31,14 +31,14 @@ describe("client", () => {
   });
   test("an error response rejects with the server's text", async () => {
     const f = fake();
-    const c = new AtlasClient(f.t);
+    const c = new SlipwayClient(f.t);
     const p = c.request({ method: "send_notes", params: { session: "s", force: false } });
     f.push({ id: 1, ok: false, error: "session is working" });
     await expect(p).rejects.toThrow("session is working");
   });
   test("events go to listeners, not to requests; junk lines are ignored", () => {
     const f = fake();
-    const c = new AtlasClient(f.t);
+    const c = new SlipwayClient(f.t);
     const got: unknown[] = [];
     const off = c.onEvent((e) => got.push(e));
     f.push({ event: "changed", what: ["sessions"] });
@@ -52,12 +52,12 @@ describe("client", () => {
   });
   test("a request times out", async () => {
     const f = fake();
-    const c = new AtlasClient(f.t, 20);
+    const c = new SlipwayClient(f.t, 20);
     await expect(c.request({ method: "stats" })).rejects.toThrow("no answer to stats");
   });
   test("closing rejects what is pending and later requests", async () => {
     const f = fake();
-    const c = new AtlasClient(f.t);
+    const c = new SlipwayClient(f.t);
     let reason = "";
     c.onClose((r) => (reason = r));
     const p = c.request({ method: "refresh" });

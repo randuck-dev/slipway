@@ -1,5 +1,5 @@
 //! The client side of the protocol (spec A-2 … A-4): connect to the local
-//! socket (starting `atlas serve` when none answers) or to `ssh <host> atlas
+//! socket (starting `slipway serve` when none answers) or to `ssh <host> slipway
 //! connect`, send requests, read responses and events.
 use crate::model::{Call, Event, Request, Response};
 use crate::paths;
@@ -57,7 +57,7 @@ impl Conn {
     pub fn connect_local() -> Result<Conn, String> {
         let path = paths::socket();
         if let Some(note) = replace_older_server(&path)? {
-            eprintln!("atlas: {note}");
+            eprintln!("slipway: {note}");
         }
         let first = UnixStream::connect(&path);
         let stream = match first {
@@ -73,10 +73,10 @@ impl Conn {
         Ok(Conn::from_stream(reader, stream))
     }
 
-    /// Attach to a server on another machine through `ssh <host> atlas connect` (spec A-4).
+    /// Attach to a server on another machine through `ssh <host> slipway connect` (spec A-4).
     pub fn connect_remote(host: &str) -> Result<Conn, String> {
         let mut child = Command::new("ssh")
-            .args([host, "atlas", "connect"])
+            .args([host, "slipway", "connect"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -184,7 +184,7 @@ pub fn replace_older_server(path: &std::path::Path) -> Result<Option<String>, St
     ))
 }
 
-/// Start `atlas serve` detached, in its own process group (spec A-3).
+/// Start `slipway serve` detached, in its own process group (spec A-3).
 fn start_server() -> Result<(), String> {
     let exe = std::env::current_exe()
         .map_err(|e| format!("cannot find myself to start the server: {e}"))?;

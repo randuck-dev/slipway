@@ -2,25 +2,25 @@ import type { Transport } from "./protocol";
 
 export interface Settings {
   remote: string;
-  atlasBin: string;
+  slipwayBin: string;
 }
 
 export function loadSettings(): Settings {
   try {
-    const s = JSON.parse(localStorage.getItem("atlas.settings") ?? "{}");
-    return { remote: String(s.remote ?? ""), atlasBin: String(s.atlasBin ?? "") };
+    const s = JSON.parse(localStorage.getItem("slipway.settings") ?? "{}");
+    return { remote: String(s.remote ?? ""), slipwayBin: String(s.slipwayBin ?? "") };
   } catch {
-    return { remote: "", atlasBin: "" };
+    return { remote: "", slipwayBin: "" };
   }
 }
 
 export function saveSettings(s: Settings) {
-  localStorage.setItem("atlas.settings", JSON.stringify(s));
+  localStorage.setItem("slipway.settings", JSON.stringify(s));
 }
 
 export const inTauri = (): boolean => "__TAURI_INTERNALS__" in window;
 
-/** Through the Rust shell: commands connect/send/disconnect and events atlas-line/atlas-closed. */
+/** Through the Rust shell: commands connect/send/disconnect and events slipway-line/slipway-closed. */
 async function tauriTransport(s: Settings): Promise<Transport> {
   const { invoke } = await import("@tauri-apps/api/core");
   const { listen } = await import("@tauri-apps/api/event");
@@ -28,19 +28,19 @@ async function tauriTransport(s: Settings): Promise<Transport> {
   const closeCbs: ((r: string) => void)[] = [];
   const stderr: string[] = [];
   const unlisten = [
-    await listen<string>("atlas-line", (e) => lineCbs.forEach((cb) => cb(e.payload))),
-    await listen<string>("atlas-stderr", (e) => {
+    await listen<string>("slipway-line", (e) => lineCbs.forEach((cb) => cb(e.payload))),
+    await listen<string>("slipway-stderr", (e) => {
       stderr.push(e.payload);
       if (stderr.length > 5) stderr.shift();
     }),
-    await listen<string>("atlas-closed", (e) => {
+    await listen<string>("slipway-closed", (e) => {
       const why = stderr.length ? `${e.payload}: ${stderr.join(" ")}` : e.payload;
       closeCbs.forEach((cb) => cb(why));
     }),
   ];
   let generation: number;
   try {
-    generation = await invoke<number>("connect", { remote: s.remote || null, atlasBin: s.atlasBin || null });
+    generation = await invoke<number>("connect", { remote: s.remote || null, slipwayBin: s.slipwayBin || null });
   } catch (e) {
     unlisten.forEach((u) => u());
     throw new Error(String(e));
@@ -57,9 +57,9 @@ async function tauriTransport(s: Settings): Promise<Transport> {
   };
 }
 
-/** Dev only: a WebSocket to scripts/dev-relay.ts, which runs `atlas connect`. */
+/** Dev only: a WebSocket to scripts/dev-relay.ts, which runs `slipway connect`. */
 function wsTransport(): Promise<Transport> {
-  const port = localStorage.getItem("atlas.relayPort") ?? "7421";
+  const port = localStorage.getItem("slipway.relayPort") ?? "7421";
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://127.0.0.1:${port}`);
     const lineCbs: ((l: string) => void)[] = [];

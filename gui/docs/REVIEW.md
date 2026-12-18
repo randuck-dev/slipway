@@ -1,9 +1,9 @@
-# atlas GUI review and redesign proposal
+# slipway GUI review and redesign proposal
 
 > **Decision (2026-12-11):** the user likes **Signal** (dark) and **Paper** (light) from the palette comparison (section 6). The GUI is to be keyboard-first and vim-inspired (section 5).
 
 Scope: `gui/src/*` as of today, the server model (`src/model.rs`), a real snapshot (`gui/docs/snapshot-sample.json`).
-Mockup of the recommended design: `gui/docs/mockup.html` (open it over http or file, no build). Screenshot: `.playwright-mcp/atlas-mockup.png` in the hub worktree.
+Mockup of the recommended design: `gui/docs/mockup.html` (open it over http or file, no build). Screenshot: `.playwright-mcp/slipway-mockup.png` in the hub worktree.
 Nothing in the app was changed.
 
 ## 1. What the current GUI does poorly (terminal heritage)
@@ -11,7 +11,7 @@ Nothing in the app was changed.
 1. **One monospace tree is the whole UI.** `rows.ts` mirrors `tui/rows.rs` one to one and `Sidebar.tsx` renders each row as a 24px line of text (`styles.css`: `.row{height:24px}`, `.tree{font-family:var(--mono)}`). Hierarchy is expressed by indentation and `▸`/`▾` glyphs, so a session, its worktree, a PR and an idle worktree all look like the same kind of line.
 2. **No "needs you" concept.** Order is repo group, then the server's session order. With ~100 repos a session waiting for input in repo 63 is a gold dot in a scrolled list. The only signal is a 14px glyph (`●` gold, `◆` iris). Nothing at the window level (title, dock badge, notification) says anything.
 3. **State is colour-only glyphs.** `●`/`◆` differ by hue only; no text, no `aria-label`, no contrast with the row background. Hard for colour-blind users and on a dim display.
-4. **Cryptic suffix and wasted width.** Titles are `atlas-experience-d0fd63` (the `-<6 hex>` suffix of the start name), shown in full. The sidebar is a fixed 340px column with one text line per entity; the main area is a single pane. Full window width is not used for anything on big screens.
+4. **Cryptic suffix and wasted width.** Titles are `slipway-experience-d0fd63` (the `-<6 hex>` suffix of the start name), shown in full. The sidebar is a fixed 340px column with one text line per entity; the main area is a single pane. Full window width is not used for anything on big screens.
 5. **Time is the only metadata, and it is lossy.** `fmtDur` gives `6h`, `1d` never (it stops at hours: 165h). In the sample five sessions have been "done" for ~6 days; the list looks the same as if they finished a minute ago.
 6. **Touched worktrees are inline children** (`rows.ts`: `session()` pushes one row per worktree). A single session in the sample touched five worktrees; 8 sessions produce 14 extra rows, and the same worktree (`infra-config`, `.dotfiles`) repeats under several sessions. (User decision: hidden by default, on demand. See proposal 2.)
 7. **Keyboard hint bar copied from the TUI** (`.hint`: "⏎ open  v side..."), because there was no room elsewhere. In a GUI, actions should be discoverable as buttons and a palette, not as a line of letters.
@@ -67,7 +67,7 @@ Effort: S = under a day, M = a few days, L = a week or more. "Server" says wheth
 
 ### 9. Review as a first-class screen (M, partly server)
 - **What:** Keep file list + diff, add: per-file +/- counts in the list (R-2 already returns `added/removed`), a header with branch, PR chip, CI chip, "Send notes (3)" button, a "reviewed" tick per file (client state), side-by-side split diff, and the terminal of the owning session in a collapsible bottom drawer so you can talk to Claude after writing a note.
-- **Why:** The review-note-send loop is atlas's main value proposition; today it takes over the whole main area.
+- **Why:** The review-note-send loop is slipway's main value proposition; today it takes over the whole main area.
 - **Data:** existing `Review`; "reviewed" ticks are local (could be stored beside the notes via a new request later).
 
 ### 10. Cleanup as a visible queue ("landed work") (S to M)
@@ -314,7 +314,7 @@ Contrast ratios are against the sidebar surface (Paper's needs-you colour is 5.6
 - If colour blindness ever matters, Signal has the largest deuteranopia margin (31.9) and the highest contrast; a user setting would be a one-line switch (`:colorscheme signal`).
 It costs nothing to implement: the GUI already uses CSS custom properties; a palette is 14 values. Persist the choice in the GUI settings.
 
-Mockup files: `gui/docs/mockup.html` (v2), `gui/docs/mockup-v1.html` (mouse-first v1). Screenshots live in the hub worktree's `.playwright-mcp/` (`atlas-mockup-v2.png`, `atlas-mockup-v2-palette.png`, `-signal`, `-paper`).
+Mockup files: `gui/docs/mockup.html` (v2), `gui/docs/mockup-v1.html` (mouse-first v1). Screenshots live in the hub worktree's `.playwright-mcp/` (`slipway-mockup-v2.png`, `slipway-mockup-v2-palette.png`, `-signal`, `-paper`).
 
 ---
 

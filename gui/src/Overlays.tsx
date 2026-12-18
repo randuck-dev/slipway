@@ -38,7 +38,7 @@ function Palette({ icon, head, rows, i, foot }: { icon: IconName; head: React.Re
 function Settings() {
   const ctl = useCtl();
   const [remote, setRemote] = useState(ctl.settings.remote);
-  const [bin, setBin] = useState(ctl.settings.atlasBin);
+  const [bin, setBin] = useState(ctl.settings.slipwayBin);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") ctl.closeOv(); };
     window.addEventListener("keydown", esc);
@@ -51,10 +51,10 @@ function Settings() {
         <div className="form">
           <label>Remote host (ssh name; empty = this machine)</label>
           <input type="text" autoFocus spellCheck={false} placeholder="buildbox" value={remote} onChange={(e) => setRemote(e.target.value)} />
-          <label>atlas binary (empty = find it; on a remote host, its path there)</label>
-          <input type="text" spellCheck={false} placeholder="~/projects/atlas-rs/target/release/atlas" value={bin} onChange={(e) => setBin(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") ctl.saveSettings({ remote: remote.trim(), atlasBin: bin.trim() }); }} />
-          <div className="acts"><button onClick={() => ctl.closeOv()}>Cancel</button><button className="primary" onClick={() => ctl.saveSettings({ remote: remote.trim(), atlasBin: bin.trim() })}>Save and reconnect</button></div>
+          <label>slipway binary (empty = find it; on a remote host, its path there)</label>
+          <input type="text" spellCheck={false} placeholder="~/projects/slipway/target/release/slipway" value={bin} onChange={(e) => setBin(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") ctl.saveSettings({ remote: remote.trim(), slipwayBin: bin.trim() }); }} />
+          <div className="acts"><button onClick={() => ctl.closeOv()}>Cancel</button><button className="primary" onClick={() => ctl.saveSettings({ remote: remote.trim(), slipwayBin: bin.trim() })}>Save and reconnect</button></div>
         </div>
       </div>
     </Scrim>

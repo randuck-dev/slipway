@@ -1,4 +1,4 @@
-//! atlas: drive many coding-agent sessions from one place. See spec/SPEC.md.
+//! slipway: drive many coding-agent sessions from one place. See spec/SPEC.md.
 mod client;
 mod collect;
 mod diff;
@@ -24,7 +24,7 @@ use std::io::Read;
 
 #[derive(Parser)]
 #[command(
-    name = "atlas",
+    name = "slipway",
     about = "Drive many coding-agent sessions from one place"
 )]
 struct Cli {
@@ -85,7 +85,7 @@ enum Command {
         #[command(subcommand)]
         command: NotesCommand,
     },
-    /// Print a tmux binding that jumps back to atlas.
+    /// Print a tmux binding that jumps back to slipway.
     TmuxKey,
 }
 
@@ -111,7 +111,7 @@ fn cmd_harness(name: &str, part: Option<&str>, arg: Option<&str>) -> i32 {
     let Some(h) = harness::by_name(name) else {
         let known: Vec<&str> = harness::all().iter().map(|h| h.name()).collect();
         eprintln!(
-            "atlas: unknown harness \"{name}\" (known: {})",
+            "slipway: unknown harness \"{name}\" (known: {})",
             known.join(", ")
         );
         return 2;
@@ -123,7 +123,7 @@ fn cmd_harness(name: &str, part: Option<&str>, arg: Option<&str>) -> i32 {
         (Some("short-id"), Some(a)) => h.short_id(a),
         _ => {
             eprintln!(
-                "atlas: usage: atlas harness <name> start <name>|continue|resume <id>|short-id <id>"
+                "slipway: usage: slipway harness <name> start <name>|continue|resume <id>|short-id <id>"
             );
             return 2;
         }
@@ -136,7 +136,10 @@ fn main() {
     let cli = Cli::parse();
     let code = match cli.command {
         None | Some(Command::Tui) => tui::run(cli.remote),
-        Some(Command::Serve) => server::cmd_serve(),
+        Some(Command::Serve) => {
+            paths::migrate_old_data();
+            server::cmd_serve()
+        }
         Some(Command::Stop) => server::cmd_stop(),
         Some(Command::Status) => server::cmd_status(),
         Some(Command::Connect) => server::cmd_connect(),
@@ -144,7 +147,7 @@ fn main() {
         Some(Command::Report) => facts::cmd_report(&stdin()),
         Some(Command::Hook { harness }) if harness == "claude" => hook::cmd_hook_claude(&stdin()),
         Some(Command::Hook { harness }) => {
-            eprintln!("atlas hook: no hook for harness \"{harness}\"");
+            eprintln!("slipway hook: no hook for harness \"{harness}\"");
             0
         }
         Some(Command::Sessions { no_tmux, .. }) => sessions::cmd_sessions(no_tmux),

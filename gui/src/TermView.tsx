@@ -1,7 +1,7 @@
 import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef, useState } from "react";
 import { termTheme } from "./palettes";
-import { base64ToBytes, textToBase64, type AtlasClient, type PaneScreen } from "./protocol";
+import { base64ToBytes, textToBase64, type SlipwayClient, type PaneScreen } from "./protocol";
 
 const FONT = '"CaskaydiaMono Nerd Font", "CaskaydiaCove Nerd Font", Menlo, monospace';
 /** capture-pane output → what xterm shows: CRLF line ends, no trailing newline, cursor put back (ST-1). */
@@ -11,7 +11,7 @@ export function screenToTerminal(s: PaneScreen): string {
 }
 
 export function TermView({ client, pane, fit, insert, theme, onClosed, onKey, onActivate }: {
-  client: AtlasClient; pane: string; fit: boolean; insert: boolean; theme: string;
+  client: SlipwayClient; pane: string; fit: boolean; insert: boolean; theme: string;
   onClosed: () => void;
   /** First look at every key: true = the app took it (⌃q, ⌃\\ ⌃n, ⌘K), the session does not get it. */
   onKey: (e: KeyboardEvent) => boolean;

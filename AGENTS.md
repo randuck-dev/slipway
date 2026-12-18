@@ -1,7 +1,7 @@
 # AGENTS.md
 
-atlas: a Rust server (`atlas serve`) that watches coding-agent sessions, tmux
-and git, plus two clients: a ratatui TUI (`atlas`) and a Tauri + React app
+slipway: a Rust server (`slipway serve`) that watches coding-agent sessions, tmux
+and git, plus two clients: a ratatui TUI (`slipway`) and a Tauri + React app
 (`gui/`). Read [`README.md`](README.md) for what it does.
 
 ## Spec first
@@ -37,14 +37,14 @@ and git, plus two clients: a ratatui TUI (`atlas`) and a Tauri + React app
 
 ## Testing without touching real sessions
 
-Tests and manual checks run against an **isolated** tmux server and atlas
+Tests and manual checks run against an **isolated** tmux server and slipway
 server, never the user's:
 
 - tmux: `tmux -L <name>` with `TMUX_TMPDIR` set to a short dir under `/tmp`
   (long paths break tmux sockets).
-- atlas: `ATLAS_SOCKET`, `ATLAS_STATE_DIR`, `ATLAS_DATA_DIR` in a temp dir and
-  `ATLAS_TMUX_SOCKET=<name>`; server code takes a `Config` so tests avoid env.
-- The app headless: `gui/scripts/dev-relay.ts` (WebSocket ↔ `atlas connect`)
+- slipway: `SLIPWAY_SOCKET`, `SLIPWAY_STATE_DIR`, `SLIPWAY_DATA_DIR` in a temp dir and
+  `SLIPWAY_TMUX_SOCKET=<name>`; server code takes a `Config` so tests avoid env.
+- The app headless: `gui/scripts/dev-relay.ts` (WebSocket ↔ `slipway connect`)
   with the isolated env, Vite on a free port, a headless browser driven by
   keyboard. Clean up what you start by port or socket, never a broad `pkill`.
 

@@ -1,5 +1,5 @@
-// Wire protocol of the atlas server (spec A-2): one JSON object per line.
-// The types mirror src/model.rs of the atlas-rs crate; keep them in step.
+// Wire protocol of the slipway server (spec A-2): one JSON object per line.
+// The types mirror src/model.rs of the slipway crate; keep them in step.
 
 export type State = "input" | "done" | "working" | "untracked";
 export type How = "own" | "edited" | "seen";
@@ -205,7 +205,7 @@ export interface Response {
 }
 
 /** Pushed after subscribe. `output`/`closed` carry `pane`; `output` also base64 `data`. */
-export interface AtlasEvent {
+export interface SlipwayEvent {
   event: string;
   what: string[];
   pane?: string;
@@ -250,10 +250,10 @@ type Pending = {
   timer: ReturnType<typeof setTimeout>;
 };
 
-export class AtlasClient {
+export class SlipwayClient {
   private nextId = 1;
   private pending = new Map<number, Pending>();
-  private listeners = new Set<(e: AtlasEvent) => void>();
+  private listeners = new Set<(e: SlipwayEvent) => void>();
   private closeListeners = new Set<(reason: string) => void>();
   closed = false;
 
@@ -287,7 +287,7 @@ export class AtlasClient {
   }
 
   /** Server events. Returns the unsubscribe function. */
-  onEvent(cb: (e: AtlasEvent) => void): () => void {
+  onEvent(cb: (e: SlipwayEvent) => void): () => void {
     this.listeners.add(cb);
     return () => this.listeners.delete(cb);
   }
@@ -312,7 +312,7 @@ export class AtlasClient {
       return;
     }
     if (typeof msg.event === "string") {
-      for (const l of [...this.listeners]) l(msg as unknown as AtlasEvent);
+      for (const l of [...this.listeners]) l(msg as unknown as SlipwayEvent);
       return;
     }
     if (typeof msg.id === "number") {

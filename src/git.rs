@@ -898,12 +898,12 @@ mod tests {
     fn owner_repo_reads_github_urls() {
         for (url, want) in [
             (
-                "git@github.com:randuck-dev/atlas.git",
-                Some("randuck-dev/atlas"),
+                "git@github.com:randuck-dev/slipway.git",
+                Some("randuck-dev/slipway"),
             ),
             (
-                "https://github.com/randuck-dev/atlas",
-                Some("randuck-dev/atlas"),
+                "https://github.com/randuck-dev/slipway",
+                Some("randuck-dev/slipway"),
             ),
             ("https://github.com/o/r.name.git/", Some("o/r.name")),
             ("ssh://git@github.com/o/r.git", Some("o/r")),
@@ -934,7 +934,7 @@ mod tests {
         let wt = add_worktree(&p, "feat");
         assert!(verdict(&p, None, false).reason.contains("main checkout"));
         assert!(
-            verdict(Path::new("/atlas/gone"), None, false)
+            verdict(Path::new("/slipway/gone"), None, false)
                 .reason
                 .contains("no longer")
         );

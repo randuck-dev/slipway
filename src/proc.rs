@@ -68,7 +68,7 @@ impl std::fmt::Display for RunError {
 
 impl std::error::Error for RunError {}
 
-/// Per-command numbers for `atlas stats` (P-4).
+/// Per-command numbers for `slipway stats` (P-4).
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct CmdStat {
     pub name: String,
@@ -307,10 +307,10 @@ mod tests {
         let opts = RunOpts {
             cwd: Some(dir.path().to_path_buf()),
             stdin: Some("from stdin".into()),
-            env: vec![("ATLAS_X".into(), "7".into())],
+            env: vec![("SLIPWAY_X".into(), "7".into())],
             ..RunOpts::default()
         };
-        let o = sh(&r, "cat; echo; echo $ATLAS_X; pwd", opts).unwrap();
+        let o = sh(&r, "cat; echo; echo $SLIPWAY_X; pwd", opts).unwrap();
         assert!(o.stdout.starts_with("from stdin\n7\n"), "{}", o.stdout);
         assert!(
             o.stdout
@@ -323,16 +323,16 @@ mod tests {
     fn missing_executable_is_its_own_error() {
         let r = Runner::new();
         let e = r
-            .run(&["atlas-no-such-tool"], RunOpts::default())
+            .run(&["slipway-no-such-tool"], RunOpts::default())
             .unwrap_err();
-        assert_eq!(e, RunError::NotFound("atlas-no-such-tool".into()));
+        assert_eq!(e, RunError::NotFound("slipway-no-such-tool".into()));
     }
 
     #[test]
     fn missing_cwd_is_not_reported_as_missing_tool() {
         let r = Runner::new();
         let opts = RunOpts {
-            cwd: Some("/atlas/does/not/exist".into()),
+            cwd: Some("/slipway/does/not/exist".into()),
             ..RunOpts::default()
         };
         assert!(matches!(sh(&r, "true", opts), Err(RunError::Io(_))));
@@ -378,13 +378,13 @@ mod tests {
         let r = Runner::new();
         sh(&r, "true", RunOpts::default()).unwrap();
         sh(&r, "exit 1", RunOpts::default()).unwrap();
-        let _ = r.run(&["atlas-no-such-tool"], RunOpts::default());
+        let _ = r.run(&["slipway-no-such-tool"], RunOpts::default());
         let stats = r.stats();
         let s = stats.iter().find(|s| s.name == "sh").unwrap();
         assert_eq!((s.count, s.failures, s.timeouts), (2, 1, 0));
         let m = stats
             .iter()
-            .find(|s| s.name == "atlas-no-such-tool")
+            .find(|s| s.name == "slipway-no-such-tool")
             .unwrap();
         assert_eq!((m.count, m.failures), (1, 1));
     }

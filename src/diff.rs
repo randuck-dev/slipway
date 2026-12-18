@@ -1,4 +1,4 @@
-//! `atlas parse diff` (spec R-2): unified git diff → files, hunks, lines.
+//! `slipway parse diff` (spec R-2): unified git diff → files, hunks, lines.
 use serde::{Deserialize, Serialize};
 
 /// One line of a hunk (spec R-2): kind is "+", "-" or " ".
@@ -294,7 +294,7 @@ fn header_line(f: &mut Builder, line: &str) {
     }
 }
 
-/// `atlas parse diff` (spec R-2).
+/// `slipway parse diff` (spec R-2).
 pub fn cmd_parse(stdin: &str) -> i32 {
     match serde_json::to_string_pretty(&parse_diff(stdin)) {
         Ok(s) => {
@@ -302,7 +302,7 @@ pub fn cmd_parse(stdin: &str) -> i32 {
             0
         }
         Err(e) => {
-            eprintln!("atlas parse diff: {e}");
+            eprintln!("slipway parse diff: {e}");
             1
         }
     }

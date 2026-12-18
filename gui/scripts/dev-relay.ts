@@ -1,12 +1,12 @@
-// Dev only: a WebSocket on 127.0.0.1 that runs `atlas connect` per client, so the
+// Dev only: a WebSocket on 127.0.0.1 that runs `slipway connect` per client, so the
 // front end can be checked in a plain browser (no Tauri). Environment:
-//   ATLAS_BIN     the atlas binary (default ~/projects/atlas-rs/target/release/atlas)
+//   SLIPWAY_BIN     the slipway binary (default ~/projects/slipway/target/release/slipway)
 //   RELAY_PORT    default 7421
 //   FAKE_PANES=1  answer watch/unwatch/keys/resize here (a fake terminal), for when
 //                 the server has no pane streaming yet
 import { spawn, type ServerWebSocket, type Subprocess } from "bun";
 
-const bin = process.env.ATLAS_BIN ?? `${process.env.HOME}/projects/atlas-rs/target/release/atlas`;
+const bin = process.env.SLIPWAY_BIN ?? `${process.env.HOME}/projects/slipway/target/release/slipway`;
 const port = Number(process.env.RELAY_PORT ?? 7421);
 const fake = process.env.FAKE_PANES === "1";
 const b64 = (s: string) => Buffer.from(s).toString("base64");

@@ -1,10 +1,10 @@
 [package]
-name = "atlas"
+name = "slipway"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
 description = "Drive many coding-agent sessions (Claude Code, Pi) across repos and worktrees: a server, a TUI and a desktop GUI"
-repository = "https://github.com/randuck-dev/atlas-rs"
+repository = "https://github.com/randuck-dev/slipway"
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }

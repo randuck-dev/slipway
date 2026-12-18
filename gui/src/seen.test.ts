@@ -20,11 +20,11 @@ describe("seen sessions", () => {
   });
   test("garbage in the store is ignored", () => {
     const st = mem();
-    st.setItem("atlas.seen", "[1,2");
+    st.setItem("slipway.seen", "[1,2");
     expect(loadSeen(0, st)).toEqual({});
-    st.setItem("atlas.seen", '["x"]');
+    st.setItem("slipway.seen", '["x"]');
     expect(loadSeen(0, st)).toEqual({});
-    st.setItem("atlas.seen", '{"a:1":"no","b:2":3}');
+    st.setItem("slipway.seen", '{"a:1":"no","b:2":3}');
     expect(loadSeen(0, st)).toEqual({ "b:2": 3 });
   });
 });

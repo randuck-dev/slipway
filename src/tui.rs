@@ -14,7 +14,7 @@ mod view;
 use crate::client::Conn;
 use app::{App, run_loop};
 
-/// The TUI (spec T-*), local or through `ssh <remote> atlas connect` (spec A-4).
+/// The TUI (spec T-*), local or through `ssh <remote> slipway connect` (spec A-4).
 pub fn run(remote: Option<String>) -> i32 {
     let conn = match &remote {
         Some(host) => Conn::connect_remote(host),
@@ -23,12 +23,12 @@ pub fn run(remote: Option<String>) -> i32 {
     let conn = match conn {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("atlas: {e}");
+            eprintln!("slipway: {e}");
             return 1;
         }
     };
     let client = if remote.is_none() {
-        sys::rename_window("atlas");
+        sys::rename_window("slipway");
         sys::client_name()
     } else {
         None
@@ -38,7 +38,7 @@ pub fn run(remote: Option<String>) -> i32 {
         // Without a view (not in tmux, or tmux said no) ⏎ jumps as before (VW-9).
         match view::View::local(client) {
             Ok(v) => app.view = v,
-            Err(e) => eprintln!("atlas: no session view: {e}"),
+            Err(e) => eprintln!("slipway: no session view: {e}"),
         }
     }
     let mut terminal = ratatui::init();
@@ -48,7 +48,7 @@ pub fn run(remote: Option<String>) -> i32 {
     match result {
         Ok(()) => 0,
         Err(e) => {
-            eprintln!("atlas: {e}");
+            eprintln!("slipway: {e}");
             1
         }
     }

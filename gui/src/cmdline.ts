@@ -45,7 +45,7 @@ export const CMDS: CmdMeta[] = [
   { name: "overview", d: "toggle the overview table" },
   { name: "fit", d: "fit the pane to the window (on) or scale the font (off)", args: (_c, i) => (i === 0 ? [{ v: "on" }, { v: "off" }] : []) },
   { name: "refresh", d: "refresh now" },
-  { name: "connect", d: "connection settings (remote host, atlas binary)" },
+  { name: "connect", d: "connection settings (remote host, slipway binary)" },
   { name: "all", d: "open the All sessions (history)" },
   { name: "help", d: "key map" },
 ];

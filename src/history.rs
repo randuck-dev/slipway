@@ -1,4 +1,4 @@
-//! `atlas history` (spec HI-1 … HI-5) over every harness's history.
+//! `slipway history` (spec HI-1 … HI-5) over every harness's history.
 use crate::facts;
 use crate::harness::{self, Conversation, Harness};
 use crate::paths;
@@ -115,7 +115,7 @@ pub fn scan(home: &Path, all: bool, by_path: bool) -> Vec<Conversation> {
     out
 }
 
-/// `atlas history --json [--all] [--sort path]` (spec HI-1 … HI-5).
+/// `slipway history --json [--all] [--sort path]` (spec HI-1 … HI-5).
 pub fn cmd_history(all: bool, sort_by_path: bool) -> i32 {
     let found = scan(&paths::home(), all, sort_by_path);
     match serde_json::to_string_pretty(&found) {
@@ -124,7 +124,7 @@ pub fn cmd_history(all: bool, sort_by_path: bool) -> i32 {
             0
         }
         Err(e) => {
-            eprintln!("atlas history: {e}");
+            eprintln!("slipway history: {e}");
             1
         }
     }

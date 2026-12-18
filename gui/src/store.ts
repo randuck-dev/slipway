@@ -14,7 +14,7 @@ import { loadMarks, marksOf, renameMarks, saveMarks, setMark, validMark, type Ma
 import { notesOwner } from "./notes";
 import { applyTheme, AUTO, loadPref, parsePref, resolveTheme, savePref, systemDark, THEME_NAMES, THEMES } from "./palettes";
 import {
-  AtlasClient, textToBase64, type CleanupPlan, type Note, type Review, type Session, type Snapshot, type Worktree,
+  SlipwayClient, textToBase64, type CleanupPlan, type Note, type Review, type Session, type Snapshot, type Worktree,
 } from "./protocol";
 import { editorLine, firstChange, flatLines, noteLine, rangeOf, startLine, stepChange } from "./reviewlines";
 import { loadSettings, openTransport, openUrl, saveSettings, type Settings } from "./transport";
@@ -100,7 +100,7 @@ export interface UI {
 export class Controller {
   st: UI;
   snap: Snapshot | null = null;
-  client: AtlasClient | null = null;
+  client: SlipwayClient | null = null;
   conn: Conn = { status: "connecting" };
   settings: Settings = loadSettings();
   now = nowS();
@@ -134,10 +134,10 @@ export class Controller {
   constructor() {
     this.st = {
       zone: "list", mode: "NORMAL", cur: null, curParent: null, curIndex: 0, sel: null, tabs: [], split: null, split2: null,
-      gfold: {}, group: loadStr("atlas.group") === "repo" ? "repo" : "attention", lsort: "default", marks: loadMarks(), prev: null, msg: null, last: null,
+      gfold: {}, group: loadStr("slipway.group") === "repo" ? "repo" : "attention", lsort: "default", marks: loadMarks(), prev: null, msg: null, last: null,
       ov: null, cmd: null, search: { q: "", origin: null }, icur: 0, review: null, osort: ["state", 1], ofilter: "all", ocur: 0,
     // The details panel starts collapsed so the session gets the room; ␣i opens it (remembered).
-      inspOn: loadStr("atlas.insp") === "1", rvterm: false, view: "focus", hist: [], themePref: loadPref(), fit: loadStr("atlas.fit") !== "0",
+      inspOn: loadStr("slipway.insp") === "1", rvterm: false, view: "focus", hist: [], themePref: loadPref(), fit: loadStr("slipway.fit") !== "0",
       pend: fresh(), wk: null, toast: null, insEsc: false,
     };
     this.applyPalette(this.st.themePref);
@@ -206,7 +206,7 @@ export class Controller {
     openTransport(this.settings)
       .then(async (t) => {
         if (gen !== this.gen) return t.close();
-        const c = new AtlasClient(t);
+        const c = new SlipwayClient(t);
         c.onClose((r) => {
           if (gen !== this.gen) return;
           this.client = null;
@@ -235,7 +235,7 @@ export class Controller {
   }
 
   /** G-4: refetch only when the server says something changed. */
-  private refetch(c: AtlasClient | null = this.client): Promise<void> {
+  private refetch(c: SlipwayClient | null = this.client): Promise<void> {
     if (!c) return Promise.resolve();
     const f = this.fetching;
     if (f.busy) { f.dirty = true; return Promise.resolve(); }
@@ -317,7 +317,7 @@ export class Controller {
   }
 
   /** Calls the server; failures are shown, the result is undefined then. */
-  async call<T>(c: Parameters<AtlasClient["request"]>[0]): Promise<T | undefined> {
+  async call<T>(c: Parameters<SlipwayClient["request"]>[0]): Promise<T | undefined> {
     if (!this.client) { this.say("not connected", "err"); return undefined; }
     try { return (await this.client.request<T>(c)) as T; }
     catch (e) { this.say((e as Error).message, "err"); return undefined; }
@@ -1260,7 +1260,7 @@ export class Controller {
   runCmd(line: string) {
     const p = parseLine(line);
     if (!p.word) return;
-    if (!p.cmd) return this.say("not an atlas command: " + p.word, "err");
+    if (!p.cmd) return this.say("not an slipway command: " + p.word, "err");
     const a = p.args;
     const st = this.st;
     switch (p.cmd.name) {
@@ -1304,7 +1304,7 @@ export class Controller {
         st.ofilter = f; st.ocur = 0;
         return this.say("filter " + f, "ok");
       }
-      case "group": st.group = a[0] === "repo" ? "repo" : "attention"; saveStr("atlas.group", st.group); return this.say("grouped by " + st.group, "ok");
+      case "group": st.group = a[0] === "repo" ? "repo" : "attention"; saveStr("slipway.group", st.group); return this.say("grouped by " + st.group, "ok");
       case "colorscheme": {
         if (!a[0]) return this.openThemePicker();
         const pref = parsePref(a[0]);
@@ -1327,7 +1327,7 @@ export class Controller {
       case "overview": return this.toggleOv();
       case "fit": {
         st.fit = a[0] ? a[0] !== "off" : !st.fit;
-        saveStr("atlas.fit", st.fit ? "1" : "0");
+        saveStr("slipway.fit", st.fit ? "1" : "0");
         return this.say(st.fit ? "panes fit the window" : "panes keep their size, the font scales", "ok");
       }
       case "refresh": return void this.call({ method: "refresh" }).then(() => this.refetch());
@@ -1513,8 +1513,8 @@ export class Controller {
       case "pr": return this.doPR();
       case "overview": return this.toggleOv();
       case "colorscheme": return this.openThemePicker();
-      case "group": st.group = st.group === "attention" ? "repo" : "attention"; saveStr("atlas.group", st.group); return this.say("grouped by " + st.group, "ok");
-      case "inspector": st.inspOn = !st.inspOn; saveStr("atlas.insp", st.inspOn ? "1" : "0"); if (!st.inspOn && st.zone === "insp") st.zone = "term"; return this.emit();
+      case "group": st.group = st.group === "attention" ? "repo" : "attention"; saveStr("slipway.group", st.group); return this.say("grouped by " + st.group, "ok");
+      case "inspector": st.inspOn = !st.inspOn; saveStr("slipway.insp", st.inspOn ? "1" : "0"); if (!st.inspOn && st.zone === "insp") st.zone = "term"; return this.emit();
       case "close_tab": return this.closeTab();
       case "all": return this.showAll();
     }

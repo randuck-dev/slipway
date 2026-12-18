@@ -1,8 +1,8 @@
 [package]
-name = "atlas-gui"
+name = "slipway-gui"
 version = "0.1.0"
 license = "MIT"
-description = "Desktop client of the atlas server"
+description = "Desktop client of the slipway server"
 edition = "2021"
 
 [workspace]

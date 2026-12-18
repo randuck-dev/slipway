@@ -1,6 +1,6 @@
 // Marks (m{a-z} / '{a-z}): a letter pins a session; kept in localStorage.
 export type Marks = Record<string, string>;
-const KEY = "atlas.marks";
+const KEY = "slipway.marks";
 
 export const validMark = (l: string | undefined | null): l is string => /^[a-z]$/.test(l ?? "");
 

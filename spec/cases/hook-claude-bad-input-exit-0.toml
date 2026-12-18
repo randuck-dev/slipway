@@ -1,5 +1,5 @@
-bin.name = "atlas"
+bin.name = "slipway"
 args = ["hook","claude"]
 status.code = 0
 fs.sandbox = true
-env.add.ATLAS_STATE_DIR = "state"
+env.add.SLIPWAY_STATE_DIR = "state"
