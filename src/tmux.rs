@@ -1135,7 +1135,15 @@ mod tests {
         let pane = "%0";
         s.tmux.send_bytes(pane, b"hello\r").unwrap();
         assert!(s.wait_for(pane, "hello"));
-        let screen = s.tmux.pane_screen(pane).unwrap();
+        // The echo of what was typed can show before the program's own output.
+        let mut screen = s.tmux.pane_screen(pane).unwrap();
+        for _ in 0..50 {
+            if screen.screen.starts_with("hello\r\nhello") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            screen = s.tmux.pane_screen(pane).unwrap();
+        }
         assert_eq!((screen.cols, screen.rows), (100, 30));
         assert!(
             screen.screen.starts_with("hello\r\nhello"),
