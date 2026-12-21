@@ -318,6 +318,10 @@ A desktop app that is only a client of the server, like the TUI.
 - G-8 Started from Finder or the Dock, the app has only the system PATH. It gives
   the commands it starts (`slipway serve`, `connect`, `ssh`) the login shell's
   PATH, so the server finds tmux, gh and git where the user installed them.
+- G-9 On macOS the app reaches a remote host with Apple's `/usr/bin/ssh`, not
+  the ssh first on PATH: only Apple's loads a key's passphrase from the
+  Keychain (`UseKeychain`), so the connection works after a reboot without
+  `ssh-add`.
 
 ## Review and notes (RV-, NT-)
 

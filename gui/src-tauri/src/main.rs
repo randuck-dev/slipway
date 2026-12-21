@@ -93,6 +93,17 @@ fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     c
 }
 
+/// Apple's ssh on macOS: it loads a key's passphrase from the Keychain by itself
+/// (`UseKeychain`), also after a reboot, where a Nix or Homebrew ssh first on PATH
+/// cannot, and BatchMode leaves no way to ask. Elsewhere, ssh from PATH.
+fn ssh_program() -> &'static str {
+    if cfg!(target_os = "macos") && std::path::Path::new("/usr/bin/ssh").exists() {
+        "/usr/bin/ssh"
+    } else {
+        "ssh"
+    }
+}
+
 fn status_ok(slipway: &PathBuf) -> bool {
     command(slipway)
         .arg("status")
@@ -154,7 +165,7 @@ fn connect(
                 .map(str::trim)
                 .filter(|b| !b.is_empty())
                 .unwrap_or("slipway");
-            let mut c = command("ssh");
+            let mut c = command(ssh_program());
             c.args(["-o", "BatchMode=yes", host, bin, "connect"]);
             c
         }
