@@ -61,8 +61,40 @@ fn find_slipway(given: Option<&str>) -> Result<PathBuf, String> {
     Err("slipway not found: set its path in the settings".into())
 }
 
+/// The login shell's PATH. An app started from Finder or the Dock gets only
+/// /usr/bin:/bin:/usr/sbin:/sbin, so a server it starts would find no tmux, gh or
+/// git from Homebrew or Nix. Asked once; None when the shell gives nothing.
+fn login_path() -> Option<&'static str> {
+    static PATH: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+        let out = Command::new(shell)
+            .args(["-lc", "printf '\\nSLIPWAY_PATH=%s\\n' \"$PATH\""])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        text.lines()
+            .rev()
+            .find_map(|l| l.strip_prefix("SLIPWAY_PATH="))
+            .map(str::to_string)
+            .filter(|p| !p.is_empty())
+    })
+    .as_deref()
+}
+
+/// A command with the login shell's PATH (see login_path).
+fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    let mut c = Command::new(program);
+    if let Some(path) = login_path() {
+        c.env("PATH", path);
+    }
+    c
+}
+
 fn status_ok(slipway: &PathBuf) -> bool {
-    Command::new(slipway)
+    command(slipway)
         .arg("status")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -77,7 +109,7 @@ fn ensure_server(slipway: &PathBuf) -> Result<(), String> {
     if status_ok(slipway) {
         return Ok(());
     }
-    Command::new(slipway)
+    command(slipway)
         .arg("serve")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -111,7 +143,9 @@ fn connect(
     slipway_bin: Option<String>,
 ) -> Result<u64, String> {
     close(&shell);
-    let remote = remote.map(|r| r.trim().to_string()).filter(|r| !r.is_empty());
+    let remote = remote
+        .map(|r| r.trim().to_string())
+        .filter(|r| !r.is_empty());
     let mut cmd = match &remote {
         Some(host) => {
             // For a remote host the path, when given, is the one on that host.
@@ -120,14 +154,14 @@ fn connect(
                 .map(str::trim)
                 .filter(|b| !b.is_empty())
                 .unwrap_or("slipway");
-            let mut c = Command::new("ssh");
+            let mut c = command("ssh");
             c.args(["-o", "BatchMode=yes", host, bin, "connect"]);
             c
         }
         None => {
             let slipway = find_slipway(slipway_bin.as_deref())?;
             ensure_server(&slipway)?;
-            let mut c = Command::new(slipway);
+            let mut c = command(slipway);
             c.arg("connect");
             c
         }
@@ -204,7 +238,11 @@ fn open_url(url: String) -> Result<(), String> {
 /// The number of sessions that need you, on the dock icon (0 clears it).
 #[tauri::command]
 fn set_badge(window: tauri::WebviewWindow, count: u32) -> Result<(), String> {
-    let badge = if count == 0 { None } else { Some(i64::from(count)) };
+    let badge = if count == 0 {
+        None
+    } else {
+        Some(i64::from(count))
+    };
     window.set_badge_count(badge).map_err(|e| e.to_string())
 }
 
@@ -239,7 +277,9 @@ fn notify(title: String, body: String) -> Result<(), String> {
 fn main() {
     tauri::Builder::default()
         .manage(Shell::default())
-        .invoke_handler(tauri::generate_handler![connect, send, disconnect, open_url, set_badge, notify])
+        .invoke_handler(tauri::generate_handler![
+            connect, send, disconnect, open_url, set_badge, notify
+        ])
         .run(tauri::generate_context!())
         .expect("error while running the slipway GUI");
 }

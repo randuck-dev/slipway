@@ -315,6 +315,9 @@ A desktop app that is only a client of the server, like the TUI.
   against its review base.
 - G-5 Built with `bun run tauri build` into `slipway.app`; `bun run tauri dev`
   for development.
+- G-8 Started from Finder or the Dock, the app has only the system PATH. It gives
+  the commands it starts (`slipway serve`, `connect`, `ssh`) the login shell's
+  PATH, so the server finds tmux, gh and git where the user installed them.
 
 ## Review and notes (RV-, NT-)
 
