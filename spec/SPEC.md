@@ -322,6 +322,10 @@ A desktop app that is only a client of the server, like the TUI.
   the ssh first on PATH: only Apple's loads a key's passphrase from the
   Keychain (`UseKeychain`), so the connection works after a reboot without
   `ssh-add`.
+- G-10 With no binary path set, the remote runs `slipway` from its PATH, else
+  `~/.cargo/bin/slipway` (where `cargo install` puts it): ssh's shell is
+  non-interactive and often lacks cargo's PATH. Neither found → the error says
+  to set the path in `:settings`.
 
 ## Review and notes (RV-, NT-)
 

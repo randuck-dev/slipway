@@ -104,6 +104,14 @@ fn ssh_program() -> &'static str {
     }
 }
 
+/// Without a path set, the remote runs `slipway` from its PATH, else
+/// ~/.cargo/bin/slipway: `ssh host cmd` starts a non-interactive shell, which
+/// skips ~/.zshrc, where cargo's PATH line often is. Run by sh, whatever the
+/// login shell, so the script means the same everywhere.
+const REMOTE_CONNECT: &str = "sh -c 'if command -v slipway >/dev/null 2>&1; then exec slipway connect; \
+elif [ -x \"$HOME/.cargo/bin/slipway\" ]; then exec \"$HOME/.cargo/bin/slipway\" connect; \
+else echo \"slipway is not on the PATH of a non-interactive shell nor in ~/.cargo/bin: set its path in :settings\" >&2; exit 127; fi'";
+
 fn status_ok(slipway: &PathBuf) -> bool {
     command(slipway)
         .arg("status")
@@ -160,13 +168,16 @@ fn connect(
     let mut cmd = match &remote {
         Some(host) => {
             // For a remote host the path, when given, is the one on that host.
-            let bin = slipway_bin
+            let given = slipway_bin
                 .as_deref()
                 .map(str::trim)
-                .filter(|b| !b.is_empty())
-                .unwrap_or("slipway");
+                .filter(|b| !b.is_empty());
             let mut c = command(ssh_program());
-            c.args(["-o", "BatchMode=yes", host, bin, "connect"]);
+            c.args(["-o", "BatchMode=yes", host]);
+            match given {
+                Some(bin) => c.args([bin, "connect"]),
+                None => c.arg(REMOTE_CONNECT),
+            };
             c
         }
         None => {
