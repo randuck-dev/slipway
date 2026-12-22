@@ -3,7 +3,8 @@ use crate::facts::{Report, apply_report};
 use crate::history::clean;
 use serde_json::Value;
 use std::collections::HashSet;
-use std::io::{Read, Seek, SeekFrom};
+use std::fs::File;
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::process::Command;
 
 /// Tail sizes tried when looking for the pending tool call (F-14): the
@@ -140,7 +141,6 @@ fn tool_use(v: &Value) -> (Vec<String>, Vec<String>) {
 /// The title a transcript gives: its last `custom-title`, else its first
 /// `last-prompt` (spec F-11).
 pub fn transcript_title(transcript: &str) -> Option<String> {
-    let body = std::fs::read_to_string(transcript).ok()?;
     let field = |line: &str, kind: &str, key: &str| -> Option<String> {
         if !line.contains(kind) {
             return None;
@@ -149,14 +149,59 @@ pub fn transcript_title(transcript: &str) -> Option<String> {
         let s = v.get(key)?.as_str()?;
         (!s.is_empty()).then(|| s.to_owned())
     };
-    let custom = body
-        .lines()
-        .rev()
-        .find_map(|l| field(l, "\"custom-title\"", "customTitle"));
-    custom.or_else(|| {
-        body.lines()
-            .find_map(|l| field(l, "\"last-prompt\"", "lastPrompt"))
-    })
+    let mut file = File::open(transcript).ok()?;
+    let len = file.metadata().ok()?.len();
+    let mut pos = len;
+    let mut carry = Vec::new();
+    const CHUNK: u64 = 64 * 1024;
+    while pos > 0 {
+        let start = pos.saturating_sub(CHUNK);
+        let n = (pos - start) as usize;
+        file.seek(SeekFrom::Start(start)).ok()?;
+        let mut data = vec![0u8; n];
+        file.read_exact(&mut data).ok()?;
+        data.extend_from_slice(&carry);
+        let mut end = data.len();
+        while let Some(rel) = data[..end].iter().rposition(|&b| b == b'\n') {
+            let line = &data[rel + 1..end];
+            let line = line.strip_suffix(b"\r").unwrap_or(line);
+            if let Ok(s) = std::str::from_utf8(line)
+                && let Some(v) = field(s, "\"custom-title\"", "customTitle")
+            {
+                return Some(v);
+            }
+            end = rel;
+        }
+        data.truncate(end);
+        carry = data;
+        pos = start;
+    }
+    if !carry.is_empty() {
+        let line = carry.strip_suffix(b"\r").unwrap_or(&carry);
+        if let Ok(s) = std::str::from_utf8(line)
+            && let Some(v) = field(s, "\"custom-title\"", "customTitle")
+        {
+            return Some(v);
+        }
+    }
+    file.seek(SeekFrom::Start(0)).ok()?;
+    let mut rd = BufReader::new(file);
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        if rd.read_until(b'\n', &mut line).ok()? == 0 {
+            break;
+        }
+        while matches!(line.last(), Some(b'\n' | b'\r')) {
+            line.pop();
+        }
+        if let Ok(s) = std::str::from_utf8(&line)
+            && let Some(v) = field(s, "\"last-prompt\"", "lastPrompt")
+        {
+            return Some(v);
+        }
+    }
+    None
 }
 
 fn ps(field: &str, pid: u32) -> Option<String> {
@@ -391,6 +436,15 @@ mod tests {
         std::fs::write(&f, "{\"type\":\"last-prompt\",\"lastPrompt\":\"p1\"}\n{\"type\":\"last-prompt\",\"lastPrompt\":\"p2\"}\n").unwrap();
         assert_eq!(transcript_title(f.to_str().unwrap()).as_deref(), Some("p1"));
         assert_eq!(transcript_title("/nonexistent"), None);
+        // Large file: the last custom title near the end still wins.
+        let mut big = String::from("{\"type\":\"last-prompt\",\"lastPrompt\":\"p1\"}\n");
+        for _ in 0..5000 {
+            big.push_str("{\"type\":\"user\",\"message\":{\"content\":\"x\"}}\n");
+        }
+        big.push_str("{\"type\":\"custom-title\",\"customTitle\":\"a\"}\n");
+        big.push_str("{\"type\":\"custom-title\",\"customTitle\":\"b\"}\n");
+        std::fs::write(&f, big).unwrap();
+        assert_eq!(transcript_title(f.to_str().unwrap()).as_deref(), Some("b"));
     }
 
     #[test]

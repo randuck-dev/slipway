@@ -136,6 +136,9 @@ impl Builder<'_> {
     fn session_hit(&self, s: &Session) -> bool {
         self.hit(&s.title)
             || self.hit(&s.harness)
+            || self.hit(&s.detail)
+            || self.hit(&s.last_prompt)
+            || s.branch.as_deref().is_some_and(|b| self.hit(b))
             || s.repo.as_deref().is_some_and(|r| self.hit(r))
             || s.worktrees
                 .iter()
@@ -357,13 +360,14 @@ pub fn locate(rows: &[Row], anchor: Option<&(String, Option<String>)>, old_index
     old_index.min(rows.len().saturating_sub(1))
 }
 
-/// Seconds as the time in state (spec T-2): s, m or h.
+/// Seconds as the time in state (spec T-2): s, m, h or d.
 pub fn fmt_dur(secs: i64) -> String {
     let s = secs.max(0);
     match s {
         0..=59 => format!("{s}s"),
         60..=3599 => format!("{}m", s / 60),
-        _ => format!("{}h", s / 3600),
+        3600..=86399 => format!("{}h", s / 3600),
+        _ => format!("{}d", s / 86400),
     }
 }
 
@@ -538,6 +542,19 @@ mod tests {
     }
 
     #[test]
+    fn filter_finds_detail_prompt_and_branch() {
+        let mut s = snapshot();
+        s.repos[0].sessions[0].detail = "Needs permission to run cargo test".into();
+        s.repos[0].sessions[0].last_prompt = "check the failing tests".into();
+        s.repos[0].sessions[0].branch = Some("fix/flaky-test".into());
+        for q in ["permission", "FAILING", "flaky"] {
+            let rows = build(&s, q);
+            let keys = keys(&rows);
+            assert!(keys.contains(&"session:s1"), "{q}: {keys:?}");
+        }
+    }
+
+    #[test]
     fn cursor_stays_on_its_row_by_key() {
         let before = build(&snapshot(), "");
         let anchor = (before[5].key.clone(), before[5].parent.clone());
@@ -565,6 +582,7 @@ mod tests {
         assert_eq!(fmt_dur(5), "5s");
         assert_eq!(fmt_dur(125), "2m");
         assert_eq!(fmt_dur(7300), "2h");
+        assert_eq!(fmt_dur(6 * 86400), "6d");
         assert_eq!(fmt_dur(-4), "0s");
     }
 

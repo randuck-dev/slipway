@@ -2,6 +2,13 @@
 use crate::paths;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+
+static NOTES_LOCK: Mutex<()> = Mutex::new(());
+
+fn lock() -> MutexGuard<'static, ()> {
+    NOTES_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// A review note on lines of one file in one worktree (spec R-5). Key order matters.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,9 +38,12 @@ pub fn canon_path(p: &str) -> String {
 /// (spec R-5). Worktree paths come back canonical, so every reader matches
 /// them to worktrees the same way (REVIEW-productivity bug 7).
 pub fn load(id: &str) -> Vec<Note> {
-    let notes: Vec<Note> = file(id)
+    load_path(&file(id).unwrap_or_default())
+}
+
+fn load_path(path: &Path) -> Vec<Note> {
+    let notes: Vec<Note> = std::fs::read_to_string(path)
         .ok()
-        .and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default();
     notes
@@ -57,23 +67,41 @@ fn save(path: &Path, notes: &[Note]) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     let json = serde_json::to_string_pretty(notes).map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("json.tmp");
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let tmp = path.with_file_name(format!(
+        "{name}.{}.{}.tmp",
+        std::process::id(),
+        fastrand::u64(..)
+    ));
     std::fs::write(&tmp, json).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+    std::fs::rename(&tmp, path).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        e.to_string()
+    })
 }
 
 /// Appends a note (spec R-4, R-5).
 pub fn add(id: &str, mut note: Note) -> Result<(), String> {
     note.worktree = canon_path(&note.worktree);
-    let path = file(id)?;
-    let mut notes = load(id);
+    add_path(&file(id)?, note)
+}
+
+fn add_path(path: &Path, mut note: Note) -> Result<(), String> {
+    note.worktree = canon_path(&note.worktree);
+    let _g = lock();
+    let mut notes = load_path(path);
     notes.push(note);
-    save(&path, &notes)
+    save(path, &notes)
 }
 
 /// Deletes all notes of a session (spec R-7).
 pub fn clear(id: &str) -> Result<(), String> {
-    save(&file(id)?, &[])
+    let path = file(id)?;
+    let _g = lock();
+    save(&path, &[])
 }
 
 /// Stable id for an idle worktree (spec R-5): "wt-" and the FNV-1a hash of its path.
@@ -215,5 +243,26 @@ mod tests {
         assert_eq!(back.len(), 1);
         save(&path, &[]).unwrap();
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn concurrent_adds_do_not_lose_notes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("notes/s.json");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let handles: Vec<_> = (0..8)
+            .map(|t| {
+                let path = path.clone();
+                std::thread::spawn(move || {
+                    for i in 0..20 {
+                        add_path(&path, note("/w/a", &format!("{t}-{i}"), i, i)).unwrap();
+                    }
+                })
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+        assert_eq!(load_path(&path).len(), 160);
     }
 }

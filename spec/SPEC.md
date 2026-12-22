@@ -39,6 +39,10 @@ server on another machine, can come later without changing the server.
   and, when `~/.local/state/slipway` doesn't exist and `$SLIPWAY_DATA_DIR` isn't
   set, moves it there (sections, names, notes keep).
 - A-6 `slipway stop` asks the server to exit; `slipway status` says whether one runs.
+  It also prints the client and server build and any missing tools (tmux, git,
+  gh, wt, claude, pi). `slipway status --json` prints the same as JSON:
+  `running`, `socket`, `build`, `server_build`, `tools`, `state_dir`,
+  `data_dir`, `home`, `tmux_socket`.
 - A-5 No polling in the client. The server polls only while at least one
   client is subscribed, except reading facts files (cheap).
 
@@ -171,9 +175,10 @@ with the same keys where they make sense:
   (collapsed by default, scanned only when opened). SB-10 … SB-18, ALL-1 …
   ALL-8.
 - T-2 Session row: state (● input, ◆ done, spinner working, ◇ untracked),
-  title, harness name muted when it isn't the default (V2-20), time in state.
-  Under it: its own worktree, then touched worktrees with changes or notes,
-  with PR icon, PR number, CI, note count (SB-30 … SB-33).
+  title, detail for an input session, harness name muted when it isn't the
+  default (V2-20), time in state (days once 24 h old). Under it: its own
+  worktree, then touched worktrees with changes or notes, with PR icon, PR
+  number, CI, note count (SB-30 … SB-33).
 - T-9 A session's worktrees are hidden until you open it (`→`/`l`, or a
   click in the GUI); collapsed, it shows how many there are. Opened sessions
   stay open across restarts. A filter that matches a worktree shows it.
@@ -194,9 +199,10 @@ with the same keys where they make sense:
   asking the harness, `c` continue / start, `C` ask the harness and start
   new, `o` open PR, `y` copy notes, `s` send notes, `m` move to
   section, `S` new section, `R` rename, `d` delete section, `X` clean up,
-  `r` refresh, `/` filter, `?` help, `q` quit. The top line shows the keys
-  for the row under the cursor (SB-5). `N`/`C` don't ask when only one
-  harness is installed (V2-23).
+  `r` refresh, `/` filter, `?` help, `q` quit. The filter matches title,
+  detail, last prompt, branch, repo, harness and worktree names. The top line
+  shows the keys for the row under the cursor (SB-5). `N`/`C` don't ask when
+  only one harness is installed (V2-23).
 - T-7 When rows move, the cursor stays on its row (SB-18).
 - T-8 Sections, assignments, folds and names survive restarts, stored in
   `~/.local/state/slipway/` (`sections.json`, `names.json`, `notes/`).
@@ -366,7 +372,9 @@ A desktop app that is only a client of the server, like the TUI.
 
 - C-1 `X` on a session offers its `edited` touched worktrees and its own
   (V2-16: `seen` ones are not offered); on an idle worktree, that one.
-  It asks first, with a reason per worktree.
+  It asks first, with a reason per worktree. `cleanup_plan` and
+  `cleanup_run` re-read facts and tmux before deciding, so a just-started
+  session keeps its worktree. Worktree paths are canonicalized before checks.
 - C-2 Removable only if: a linked worktree on a branch, clean, no other live
   session in it (fixes GAP-11), and either its PR is merged and has all its
   commits or its branch is in its target. An open PR keeps it (CL-2, CL-9,

@@ -388,23 +388,23 @@ pub fn worktree_diffstat(r: &Runner, dir: &Path) -> Option<DiffStat> {
 
 /// `owner/name` of a GitHub remote URL (ssh or https); None for others (PR-4).
 pub fn owner_repo(url: &str) -> Option<String> {
-    let at = url.find("github.com")?;
-    if url[..at]
-        .chars()
-        .next_back()
-        .is_some_and(|c| c.is_alphanumeric() || c == '-' || c == '.')
-    {
+    let rest = url
+        .strip_prefix("https://github.com/")
+        .or_else(|| url.strip_prefix("http://github.com/"))
+        .or_else(|| url.strip_prefix("ssh://git@github.com/"))
+        .or_else(|| url.strip_prefix("git@github.com:"))?;
+    let rest = rest.strip_suffix('/').unwrap_or(rest);
+    let (owner, tail) = rest.split_once('/')?;
+    if tail.contains('/') {
         return None;
     }
-    let rest = url[at + "github.com".len()..]
-        .strip_prefix(':')
-        .or_else(|| url[at + "github.com".len()..].strip_prefix('/'))?;
+    let name = tail.strip_suffix(".git").unwrap_or(tail);
     let name_char = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '-');
-    let (owner, tail) = rest.trim_start_matches('/').split_once('/')?;
-    let name: String = tail.chars().take_while(|c| name_char(*c)).collect();
-    let name = name.strip_suffix(".git").unwrap_or(&name);
-    (!owner.is_empty() && owner.chars().all(name_char) && !name.is_empty())
-        .then(|| format!("{owner}/{name}"))
+    (!owner.is_empty()
+        && owner.chars().all(name_char)
+        && !name.is_empty()
+        && name.chars().all(name_char))
+    .then(|| format!("{owner}/{name}"))
 }
 
 /// The GitHub repo of `origin` (PR-4).
@@ -910,6 +910,11 @@ mod tests {
             ("https://gitlab.com/o/r.git", None),
             ("https://notgithub.com/o/r.git", None),
             ("git@github.com:onlyowner", None),
+            ("http://github.com/o/r.git", Some("o/r")),
+            ("/home/dev/github.com/acme/ledger.git", None),
+            ("https://evil.example/github.com/acme/ledger.git", None),
+            ("https://github.com.evil/acme/ledger.git", None),
+            ("https://github.com/o/r/extra", None),
         ] {
             assert_eq!(owner_repo(url).as_deref(), want, "{url}");
         }

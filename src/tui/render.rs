@@ -184,6 +184,9 @@ fn session_spans(
             .to_string()
     };
     out.push(Span::styled(format!(" {title}"), fg(TEXT)));
+    if s.state == State::Input && !s.detail.is_empty() {
+        out.push(Span::styled(format!("  {}", s.detail), fg(GOLD)));
+    }
     if s.harness != default_harness {
         out.push(Span::styled(format!("  {}", s.harness), muted()));
     }

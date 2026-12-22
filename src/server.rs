@@ -8,7 +8,7 @@ use crate::notes::{self, Note};
 use crate::paths;
 use crate::proc::RunOpts;
 use crate::store;
-use crate::stream::Streams;
+use crate::stream::{self, Streams};
 use crate::tmux;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -91,6 +91,7 @@ struct Shared {
     prs_running: AtomicBool,
     history_running: AtomicBool,
     streams: Streams,
+    notes_lock: Mutex<()>,
 }
 
 /// One client connection: where responses and events are written.
@@ -103,9 +104,9 @@ struct Conn {
 
 #[derive(Default)]
 struct PaneEvents {
-    tx: Option<mpsc::Sender<Event>>,
+    tx: Option<stream::Subscriber>,
     /// Not drained yet: events wait until the `watch` response is written.
-    pending: Option<mpsc::Receiver<Event>>,
+    pending: Option<stream::EventReceiver>,
 }
 
 impl Conn {
@@ -115,12 +116,12 @@ impl Conn {
     }
 
     /// The channel `watch` sends output events into (ST-1).
-    fn pane_sender(&self) -> mpsc::Sender<Event> {
+    fn pane_sender(&self) -> stream::Subscriber {
         let mut g = lock(&self.pane_events);
         if let Some(tx) = &g.tx {
             return tx.clone();
         }
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = stream::Subscriber::new();
         g.tx = Some(tx.clone());
         g.pending = Some(rx);
         tx
@@ -135,7 +136,7 @@ impl Conn {
         let out = Arc::clone(&self.out);
         let alive = Arc::clone(&self.alive);
         std::thread::spawn(move || {
-            for ev in rx {
+            while let Some(ev) = rx.recv() {
                 if write_json(&out, &ev).is_err() {
                     alive.store(false, Ordering::Relaxed);
                     break;
@@ -224,6 +225,7 @@ impl Shared {
             prs_running: AtomicBool::new(false),
             history_running: AtomicBool::new(false),
             streams,
+            notes_lock: Mutex::new(()),
         }
     }
 
@@ -735,10 +737,21 @@ fn file_in_worktree(worktree: &Path, file: &str) -> Result<String, String> {
         return Err(format!("\"{file}\" is not a path inside the worktree"));
     }
     let root = worktree.canonicalize().map_err(err)?;
-    if let Ok(real) = worktree.join(rel).canonicalize()
-        && !real.starts_with(&root)
-    {
-        return Err(format!("\"{file}\" leaves the worktree"));
+    let mut cur = worktree.to_path_buf();
+    for component in rel.components() {
+        cur.push(component);
+        match std::fs::symlink_metadata(&cur) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
+            Err(e) => return Err(err(e)),
+            Ok(_) => {
+                let real = cur
+                    .canonicalize()
+                    .map_err(|_| format!("\"{file}\" leaves the worktree"))?;
+                if !real.starts_with(&root) {
+                    return Err(format!("\"{file}\" leaves the worktree"));
+                }
+            }
+        }
     }
     Ok(file.to_string())
 }
@@ -1141,23 +1154,29 @@ impl Shared {
     }
 
     fn add_note(&self, owner: &str, note: Note) -> Result<Value, String> {
-        notes::add(owner, note)?;
+        {
+            let _g = lock(&self.notes_lock);
+            notes::add(owner, note)?;
+        }
         self.request(Kind::Rebuild, Some("notes"), true);
         Ok(json!({}))
     }
 
     /// R-7: paste the notes into a finished session's pane, then clear them.
     fn send_notes(&self, id: &str, force: bool) -> Result<Value, String> {
-        let snap = self.current();
-        let s = find_session(&snap, id).ok_or_else(|| format!("unknown session {id}"))?;
-        if s.state != State::Done && !force {
-            return Err(format!("session is {}; send anyway?", state_word(s.state)));
+        {
+            let _g = lock(&self.notes_lock);
+            let snap = self.current();
+            let s = find_session(&snap, id).ok_or_else(|| format!("unknown session {id}"))?;
+            if s.state != State::Done && !force {
+                return Err(format!("session is {}; send anyway?", state_word(s.state)));
+            }
+            let pane = s.pane.as_deref().ok_or("session has no pane to send to")?;
+            let all = notes::load(id);
+            let msg = notes::message(&all, None).ok_or_else(|| format!("no notes for {id}"))?;
+            self.ctx.tmux.send_notes(pane, &msg).map_err(err)?;
+            notes::clear(id)?;
         }
-        let pane = s.pane.as_deref().ok_or("session has no pane to send to")?;
-        let all = notes::load(id);
-        let msg = notes::message(&all, None).ok_or_else(|| format!("no notes for {id}"))?;
-        self.ctx.tmux.send_notes(pane, &msg).map_err(err)?;
-        notes::clear(id)?;
         self.request(Kind::Rebuild, Some("notes"), true);
         Ok(json!({}))
     }
@@ -1175,6 +1194,21 @@ fn state_word(s: State) -> &'static str {
 // ---- cleanup (C-1 … C-4) --------------------------------------------------------------
 
 impl Shared {
+    /// Re-read facts and tmux so cleanup decisions don't use a stale snapshot.
+    /// Not a full forced refresh: it skips `gh` and history.
+    fn refresh_live(&self) {
+        let mut c = lock(&self.collector);
+        let due = Due {
+            live: true,
+            force: false,
+            subscribed: true,
+            rebuild: true,
+        };
+        if let Some(what) = c.poll_light(&due) {
+            self.publish(&c, &what);
+        }
+    }
+
     /// The last fetched PR of the branch checked out in `path`; for a merged
     /// one its head commit is asked of `gh` (C-2, CL-7, CL-9).
     fn pr_info(&self, path: &str) -> Option<git::PrInfo> {
@@ -1206,7 +1240,9 @@ impl Shared {
 
     /// Whether the worktree can go, with another live session in it counted (C-2).
     fn verdict(&self, snap: &Snapshot, path: &str, own_session: Option<&str>) -> git::Verdict {
-        if !Path::new(path).exists() {
+        let cpath = canon(path);
+        let path = Path::new(&cpath);
+        if !path.exists() {
             return git::Verdict {
                 removable: false,
                 reason: "folder already removed".into(),
@@ -1214,9 +1250,9 @@ impl Shared {
         }
         let others = all_sessions(snap)
             .filter(|s| Some(s.id.as_str()) != own_session)
-            .any(|s| is_within(&canon(&s.cwd), path));
-        let pr = self.pr_info(path);
-        git::cleanup_check(&self.ctx.runner, Path::new(path), pr.as_ref(), others)
+            .any(|s| is_within(&canon(&s.cwd), &cpath));
+        let pr = self.pr_info(&cpath);
+        git::cleanup_check(&self.ctx.runner, path, pr.as_ref(), others)
     }
 
     /// The worktrees offered for a session: its own, then the edited ones (C-1, V2-16).
@@ -1243,6 +1279,7 @@ impl Shared {
         worktree: Option<&str>,
         repo: Option<&str>,
     ) -> Result<Value, String> {
+        self.refresh_live();
         let snap = self.current();
         let (cands, own_session, can_close) = match (session, worktree, repo) {
             (Some(id), None, None) => {
@@ -1290,6 +1327,8 @@ impl Shared {
         worktrees: &[String],
         close_session: bool,
     ) -> Result<Value, String> {
+        // The snapshot may predate a harness that just started in a worktree.
+        self.refresh_live();
         let snap = self.current();
         let s = match session {
             Some(id) => {
@@ -1302,14 +1341,15 @@ impl Shared {
         let mut closed = false;
         let mut results = Vec::new();
         for w in worktrees {
-            let v = self.verdict(&snap, w, session);
+            let cw = canon(w);
+            let v = self.verdict(&snap, &cw, session);
             let mut r = json!({ "worktree": w, "removed": false, "reason": v.reason });
             if v.removable {
-                let is_own = own.as_deref() == Some(canon(w).as_str());
+                let is_own = own.as_deref() == Some(cw.as_str());
                 if is_own && !self.close_for_removal(pane.as_deref(), &mut closed) {
                     r["reason"] = json!("kept: its session's pane could not be closed");
                 } else {
-                    r = self.remove_one(w);
+                    r = self.remove_one(&cw);
                 }
             }
             results.push(r);
@@ -1318,7 +1358,9 @@ impl Shared {
             self.close_for_removal(pane.as_deref(), &mut closed);
         }
         self.request(Kind::Refresh, None, false);
-        Ok(json!(summarize(&results, closed)))
+        let removed = results.iter().filter(|r| r["removed"] == true).count();
+        let message = summarize(&results, closed);
+        Ok(json!({ "message": message, "removed": removed, "results": results }))
     }
 
     /// Closes the pane once (C-4); false when there is none or closing fails.
@@ -1455,15 +1497,55 @@ pub fn cmd_stop() -> i32 {
     0
 }
 
-/// `slipway status` (spec A-6).
-pub fn cmd_status() -> i32 {
+/// `slipway status [--json]` (spec A-6).
+pub fn cmd_status(json: bool) -> i32 {
     let socket = paths::socket();
-    if UnixStream::connect(&socket).is_err() {
+    let running = UnixStream::connect(&socket).is_ok();
+    let server_build = if running {
+        call_once(&socket, Call::Stats)
+            .ok()
+            .and_then(|r| r.result)
+            .and_then(|v| v.get("build").and_then(Value::as_u64))
+    } else {
+        None
+    };
+    let tools: Vec<(&str, bool)> = ["tmux", "git", "gh", "wt", "claude", "pi"]
+        .into_iter()
+        .map(|t| (t, on_path(t)))
+        .collect();
+    if json {
+        let tool_map: serde_json::Map<String, Value> = tools
+            .iter()
+            .map(|(k, v)| (k.to_string(), json!(v)))
+            .collect();
+        let out = json!({
+            "running": running,
+            "socket": socket.display().to_string(),
+            "build": paths::build(),
+            "server_build": server_build,
+            "tools": tool_map,
+            "state_dir": paths::state_dir().display().to_string(),
+            "data_dir": paths::data_dir().display().to_string(),
+            "home": paths::home().display().to_string(),
+            "tmux_socket": std::env::var("SLIPWAY_TMUX_SOCKET").ok().filter(|s| !s.is_empty()),
+        });
+        println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
+    } else if running {
+        println!("slipway: server running on {}", socket.display());
+        let missing: Vec<&str> = tools
+            .iter()
+            .filter(|(_, ok)| !ok)
+            .map(|(name, _)| *name)
+            .collect();
+        let build = server_build.map_or_else(|| "unknown".to_string(), |b| b.to_string());
+        println!("  build {} (server {build})", paths::build());
+        if !missing.is_empty() {
+            println!("  missing tools: {}", missing.join(", "));
+        }
+    } else {
         println!("slipway: no server on {}", socket.display());
-        return 1;
     }
-    println!("slipway: server running on {}", socket.display());
-    0
+    if running { 0 } else { 1 }
 }
 
 /// `slipway connect`: stdin/stdout ↔ the socket (spec A-4). Ends when either side closes.
@@ -1826,7 +1908,9 @@ mod tests {
             worktrees: vec![done.to_string_lossy().into()],
             close_session: false,
         });
-        assert!(r.result.unwrap().as_str().unwrap().starts_with("removed 1"));
+        let result = r.result.unwrap();
+        assert_eq!(result["removed"], 1, "{result}");
+        assert!(result["message"].as_str().unwrap().starts_with("removed 1"));
         assert!(!done.exists());
 
         // Notes: sending needs a done session unless forced (R-7).
@@ -2013,9 +2097,21 @@ mod tests {
         std::fs::write(wt.join("src/a.rs"), "x").unwrap();
         std::fs::write(env.root.join("outside"), "x").unwrap();
         std::os::unix::fs::symlink(env.root.join("outside"), wt.join("link")).unwrap();
+        std::fs::create_dir_all(env.root.join("outside-dir")).unwrap();
+        std::os::unix::fs::symlink(env.root.join("outside-dir"), wt.join("linkdir")).unwrap();
+        std::os::unix::fs::symlink(env.root.join("missing"), wt.join("dangling")).unwrap();
         assert_eq!(file_in_worktree(&wt, "src/a.rs").unwrap(), "src/a.rs");
         assert!(file_in_worktree(&wt, "src/new.rs").is_ok());
-        for bad in ["../outside", "src/../../outside", "/etc/passwd", "", "link"] {
+        for bad in [
+            "../outside",
+            "src/../../outside",
+            "/etc/passwd",
+            "",
+            "link",
+            "linkdir/new.txt",
+            "linkdir/sub/new.txt",
+            "dangling",
+        ] {
             assert!(file_in_worktree(&wt, bad).is_err(), "{bad}");
         }
     }
@@ -2093,6 +2189,58 @@ mod tests {
                 .is_err()
         );
         tmux(&["kill-server"]);
+    }
+
+    #[test]
+    fn cleanup_uses_canonical_paths_and_fresh_live_sessions() {
+        let env = env();
+        let _repo = repo(&env.root);
+        let done = env.root.join("repo.done");
+        let link = env.root.join("done-link");
+        std::os::unix::fs::symlink(&done, &link).unwrap();
+        let handle = start(&env.cfg);
+        let mut c = Client::connect(&env.cfg.socket);
+        let _ = c.snapshot();
+        // A harness that starts after the last poll must block both plan and run.
+        session(&env, "late", "working", &done, 1, "");
+        let r = c.call(Call::CleanupPlan {
+            session: None,
+            worktree: Some(done.to_string_lossy().into()),
+            repo: None,
+        });
+        let plan: model::CleanupPlan = serde_json::from_value(r.result.unwrap()).unwrap();
+        assert!(!plan.items[0].removable, "{plan:?}");
+        let r = c.call(Call::CleanupRun {
+            session: None,
+            worktrees: vec![done.to_string_lossy().into()],
+            close_session: false,
+        });
+        let result = r.result.unwrap();
+        assert_eq!(result["removed"], 0, "{result}");
+        assert!(
+            result["message"]
+                .as_str()
+                .unwrap()
+                .contains("another session")
+        );
+        assert!(done.exists());
+
+        // Trailing slash and symlink spellings still see the live session.
+        for path in [
+            format!("{}/", done.display()),
+            link.to_string_lossy().into_owned(),
+        ] {
+            let r = c.call(Call::CleanupPlan {
+                session: None,
+                worktree: Some(path),
+                repo: None,
+            });
+            let plan: model::CleanupPlan = serde_json::from_value(r.result.unwrap()).unwrap();
+            assert!(!plan.items[0].removable, "{plan:?}");
+            assert!(plan.items[0].reason.contains("another session"));
+        }
+        assert!(c.call(Call::Stop).ok);
+        handle.join().unwrap();
     }
 
     #[test]
