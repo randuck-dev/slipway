@@ -4,10 +4,9 @@
 //! watcher of that session; it never resizes a window (ST-2).
 use crate::model::{Event, PaneScreen};
 use crate::tmux::Tmux;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader};
 use std::process::{Child, ChildStdin, ChildStdout};
-use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -145,11 +144,159 @@ fn split_pane(rest: &[u8], extended: bool) -> Line {
 /// How often a changing pane is redrawn for its watchers (at most).
 const FRAME_EVERY: Duration = Duration::from_millis(40);
 
+// ---- pane event delivery ----------------------------------------------------
+
+struct Outbox {
+    state: Mutex<OutboxState>,
+    cv: Condvar,
+}
+
+struct OutboxState {
+    /// Coalesced events: at most one pending `output` per pane, newest wins.
+    events: VecDeque<Event>,
+    senders: usize,
+    closed: bool,
+}
+
+/// Bounded, coalescing event sink between the stream registry and one
+/// connection's pane writer (ST-1): a slow client only keeps the newest frame
+/// per pane instead of an unbounded queue of stale frames.
+pub struct Subscriber {
+    inner: Arc<Outbox>,
+}
+
+impl Clone for Subscriber {
+    fn clone(&self) -> Self {
+        lock(&self.inner.state).senders += 1;
+        Subscriber {
+            inner: Arc::clone(&self.inner),
+        }
+    }
+}
+
+/// Receives what a `Subscriber` accepted; one per connection.
+pub struct EventReceiver {
+    inner: Arc<Outbox>,
+}
+
+impl Subscriber {
+    pub fn new() -> (Subscriber, EventReceiver) {
+        let inner = Arc::new(Outbox {
+            state: Mutex::new(OutboxState {
+                events: VecDeque::new(),
+                senders: 1,
+                closed: false,
+            }),
+            cv: Condvar::new(),
+        });
+        (
+            Subscriber {
+                inner: Arc::clone(&inner),
+            },
+            EventReceiver { inner },
+        )
+    }
+
+    pub fn send(&self, ev: Event) -> bool {
+        let mut st = lock(&self.inner.state);
+        if st.closed {
+            return false;
+        }
+        if ev.event == "output" {
+            if let Some(pane) = ev.pane.as_deref()
+                && let Some(pos) = st
+                    .events
+                    .iter()
+                    .position(|e| e.event == "output" && e.pane.as_deref() == Some(pane))
+            {
+                st.events[pos] = ev;
+            } else {
+                st.events.push_back(ev);
+            }
+        } else if ev.event == "closed" {
+            if let Some(pane) = ev.pane.as_deref() {
+                st.events.retain(|e| {
+                    e.pane.as_deref() != Some(pane) || (e.event != "output" && e.event != "closed")
+                });
+            }
+            st.events.push_back(ev);
+        } else {
+            st.events.push_back(ev);
+        }
+        self.inner.cv.notify_one();
+        true
+    }
+}
+
+impl Drop for Subscriber {
+    fn drop(&mut self) {
+        let mut st = lock(&self.inner.state);
+        if st.senders > 0 {
+            st.senders -= 1;
+            if st.senders == 0 {
+                st.closed = true;
+                self.inner.cv.notify_all();
+            }
+        }
+    }
+}
+
+impl Drop for EventReceiver {
+    fn drop(&mut self) {
+        let mut st = lock(&self.inner.state);
+        st.closed = true;
+        st.events.clear();
+        self.inner.cv.notify_all();
+    }
+}
+
+impl EventReceiver {
+    pub fn recv(&self) -> Option<Event> {
+        let mut st = lock(&self.inner.state);
+        loop {
+            if let Some(ev) = st.events.pop_front() {
+                return Some(ev);
+            }
+            if st.closed {
+                return None;
+            }
+            st = self.inner.cv.wait(st).unwrap_or_else(|e| e.into_inner());
+        }
+    }
+
+    #[cfg(test)]
+    pub fn recv_timeout(
+        &self,
+        timeout: Duration,
+    ) -> Result<Event, std::sync::mpsc::RecvTimeoutError> {
+        let deadline = std::time::Instant::now() + timeout;
+        let mut st = lock(&self.inner.state);
+        loop {
+            if let Some(ev) = st.events.pop_front() {
+                return Ok(ev);
+            }
+            if st.closed {
+                return Err(std::sync::mpsc::RecvTimeoutError::Disconnected);
+            }
+            let now = std::time::Instant::now();
+            if now >= deadline {
+                return Err(std::sync::mpsc::RecvTimeoutError::Timeout);
+            }
+            let (g, _) = self
+                .inner
+                .cv
+                .wait_timeout(st, deadline - now)
+                .unwrap_or_else(|e| e.into_inner());
+            st = g;
+        }
+    }
+}
+
 // ---- the registry ------------------------------------------------------------
 
 struct Sub {
     conn: usize,
-    tx: Sender<Event>,
+    tx: Subscriber,
 }
 
 struct Watch {
@@ -268,7 +415,7 @@ impl Streams {
 
     /// ST-1: starts watching `pane` for connection `conn`; its output events
     /// go to `tx`. Returns the screen as it is now.
-    pub fn watch(&self, conn: usize, tx: &Sender<Event>, pane: &str) -> Result<PaneScreen, String> {
+    pub fn watch(&self, conn: usize, tx: &Subscriber, pane: &str) -> Result<PaneScreen, String> {
         let session = self.tmux.pane_session(pane).map_err(|e| e.to_string())?;
         let ready = self.register(&session, conn, tx, pane)?;
         // The control client reads from the moment it has attached, so the
@@ -284,7 +431,7 @@ impl Streams {
         &self,
         session: &str,
         conn: usize,
-        tx: &Sender<Event>,
+        tx: &Subscriber,
         pane: &str,
     ) -> Result<Arc<Ready>, String> {
         let mut st = lock(&self.state);
@@ -442,11 +589,12 @@ impl Streams {
         let Some(w) = st.watches.get_mut(pane) else {
             return;
         };
-        w.subs.retain(|s| s.tx.send(ev.clone()).is_ok());
-        if w.subs.is_empty()
-            && let Some(w) = st.watches.remove(pane)
-        {
-            st.reap(&w.session);
+        w.subs.retain(|s| s.tx.send(ev.clone()));
+        if w.subs.is_empty() {
+            if let Some(w) = st.watches.remove(pane) {
+                st.reap(&w.session);
+            }
+            self.release(&mut st, &[pane.to_string()]);
         }
     }
 
@@ -466,14 +614,17 @@ impl Streams {
     }
 
     fn close_panes(&self, st: &mut State, session: &str, panes: &[String]) {
+        let mut removed = Vec::new();
         for p in panes {
             if let Some(w) = st.watches.remove(p) {
                 for s in w.subs {
                     let _ = s.tx.send(closed(p));
                 }
+                removed.push(p.clone());
             }
         }
         st.reap(session);
+        self.release(st, &removed);
     }
 
     /// The control client of `session` ended: nothing more will arrive, so
@@ -541,7 +692,6 @@ impl Reader {
 mod tests {
     use super::*;
     use std::process::Command;
-    use std::sync::mpsc::{Receiver, channel};
     use std::time::Instant;
 
     #[test]
@@ -693,7 +843,7 @@ mod tests {
 
     /// Reads events until the output of `pane` contains `needle`; returns
     /// everything seen. Panics (with what it saw) after ten seconds.
-    fn expect_output(rx: &Receiver<Event>, pane: &str, needle: &str) -> String {
+    fn expect_output(rx: &EventReceiver, pane: &str, needle: &str) -> String {
         let end = Instant::now() + Duration::from_secs(10);
         let mut seen = Vec::new();
         while Instant::now() < end {
@@ -710,7 +860,7 @@ mod tests {
         panic!("no {needle:?} in {:?}", String::from_utf8_lossy(&seen));
     }
 
-    fn expect_closed(rx: &Receiver<Event>, pane: &str) {
+    fn expect_closed(rx: &EventReceiver, pane: &str) {
         let end = Instant::now() + Duration::from_secs(10);
         while Instant::now() < end {
             if let Ok(ev) = rx.recv_timeout(Duration::from_millis(100))
@@ -738,7 +888,7 @@ mod tests {
     fn the_first_screen_has_earlier_output_and_later_output_follows() {
         let r = rig!("sh -c 'echo early; sleep 1; echo late; sleep 30'");
         let streams = Streams::new(r.tmux.clone());
-        let (tx, rx) = channel();
+        let (tx, rx) = Subscriber::new();
         std::thread::sleep(Duration::from_millis(300));
         let screen = streams.watch(1, &tx, "%0").unwrap();
         assert_eq!((screen.cols, screen.rows), (100, 30));
@@ -766,7 +916,7 @@ mod tests {
         };
         assert_eq!(width(), "100x30");
         let streams = Streams::new(r.tmux.clone());
-        let (tx, _rx) = channel();
+        let (tx, _rx) = Subscriber::new();
         streams.watch(1, &tx, "%0").unwrap();
         assert_eq!(r.clients(), 1);
         assert_eq!(width(), "100x30");
@@ -778,7 +928,7 @@ mod tests {
     fn typed_keys_come_back_as_output() {
         let r = rig!("cat");
         let streams = Streams::new(r.tmux.clone());
-        let (tx, rx) = channel();
+        let (tx, rx) = Subscriber::new();
         streams.watch(1, &tx, "%0").unwrap();
         streams
             .keys("%0", &base64_encode("héllo wörld\r".as_bytes()))
@@ -794,7 +944,7 @@ mod tests {
         let r = rig!("sleep 60");
         let pane = r.new_window("sleep 60");
         let streams = Streams::new(r.tmux.clone());
-        let (tx, rx) = channel();
+        let (tx, rx) = Subscriber::new();
         streams.watch(1, &tx, &pane).unwrap();
         r.out(&["kill-pane", "-t", &pane]);
         expect_closed(&rx, &pane);
@@ -805,8 +955,8 @@ mod tests {
     fn two_connections_share_a_pane_and_the_last_one_ends_the_client() {
         let r = rig!("cat");
         let streams = Streams::new(r.tmux.clone());
-        let (tx1, rx1) = channel();
-        let (tx2, rx2) = channel();
+        let (tx1, rx1) = Subscriber::new();
+        let (tx2, rx2) = Subscriber::new();
         streams.watch(1, &tx1, "%0").unwrap();
         streams.watch(2, &tx2, "%0").unwrap();
         assert_eq!(r.clients(), 1, "one control client per session");
@@ -826,10 +976,67 @@ mod tests {
     }
 
     #[test]
+    fn slow_subscriber_keeps_only_the_newest_frame_per_pane() {
+        let (tx, rx) = Subscriber::new();
+        let ev = |pane: &str, data: &str| Event {
+            event: "output".into(),
+            what: vec![],
+            pane: Some(pane.into()),
+            data: Some(data.into()),
+        };
+        for i in 0..100 {
+            assert!(tx.send(ev("%0", &i.to_string())));
+        }
+        assert!(tx.send(ev("%1", "other")));
+        let first = rx.recv().unwrap();
+        assert_eq!(
+            (first.pane.as_deref(), first.data.as_deref()),
+            (Some("%0"), Some("99"))
+        );
+        let second = rx.recv().unwrap();
+        assert_eq!(
+            (second.pane.as_deref(), second.data.as_deref()),
+            (Some("%1"), Some("other"))
+        );
+        assert!(rx.recv_timeout(Duration::from_millis(30)).is_err());
+    }
+
+    #[test]
+    fn dropping_the_last_watch_releases_a_resized_window() {
+        let r = rig!("cat");
+        let width = || {
+            r.out(&[
+                "display-message",
+                "-p",
+                "-t",
+                "%0",
+                "#{window_width}x#{window_height}",
+            ])
+        };
+        let streams = Streams::new(r.tmux.clone());
+        let (tx, rx) = Subscriber::new();
+        streams.watch(1, &tx, "%0").unwrap();
+        streams.resize("%0", 60, 20).unwrap();
+        assert_eq!(width(), "60x20");
+        drop(rx);
+        streams.keys("%0", &base64_encode(b"x")).unwrap();
+        wait_for("window restored", || width() == "100x30");
+        // The closed event path also releases its pane state when the pane closes.
+        let (tx2, _rx2) = Subscriber::new();
+        let pane = r.new_window("sleep 60");
+        streams.watch(2, &tx2, &pane).unwrap();
+        streams.resize(&pane, 40, 15).unwrap();
+        r.out(&["kill-pane", "-t", &pane]);
+        wait_for("closed watch released", || {
+            !lock(&streams.state).watches.contains_key(&pane)
+        });
+    }
+
+    #[test]
     fn only_real_panes_can_be_watched() {
         let r = rig!("cat");
         let streams = Streams::new(r.tmux.clone());
-        let (tx, _rx) = channel();
+        let (tx, _rx) = Subscriber::new();
         assert!(streams.watch(1, &tx, "main:0").is_err());
         assert!(streams.watch(1, &tx, "%99").is_err());
         assert_eq!(r.clients(), 0);

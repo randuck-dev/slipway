@@ -3,9 +3,10 @@
 use serde::Serialize;
 use std::collections::HashMap;
 use std::io::{Read, Write};
+use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -224,7 +225,8 @@ fn spawn(name: &str, argv: &[&str], opts: &RunOpts) -> Result<std::process::Chil
             Stdio::null()
         })
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .stderr(Stdio::piped())
+        .process_group(0);
     if let Some(cwd) = &opts.cwd {
         cmd.current_dir(cwd);
     }
@@ -236,6 +238,15 @@ fn spawn(name: &str, argv: &[&str], opts: &RunOpts) -> Result<std::process::Chil
         std::io::ErrorKind::NotFound => RunError::NotFound(name.to_string()),
         _ => RunError::Io(format!("{name}: {e}")),
     })
+}
+
+fn join_reader(h: Option<thread::JoinHandle<Vec<u8>>>, timeout: Duration) -> Option<Vec<u8>> {
+    let h = h?;
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = tx.send(h.join().ok());
+    });
+    rx.recv_timeout(timeout).ok().flatten()
 }
 
 fn execute(name: &str, argv: &[&str], opts: &RunOpts) -> Result<Output, RunError> {
@@ -257,10 +268,14 @@ fn execute(name: &str, argv: &[&str], opts: &RunOpts) -> Result<Output, RunError
         match child.try_wait() {
             Ok(Some(s)) => break s,
             Ok(None) if Instant::now() >= deadline => {
-                // Reader threads are left to end on their own: a grandchild
-                // may still hold the pipes open.
+                if let Some(pid) = rustix::process::Pid::from_raw(child.id() as i32) {
+                    let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
+                }
                 let _ = child.kill();
                 let _ = child.wait();
+                let wait = Duration::from_millis(500);
+                let _ = join_reader(out, wait);
+                let _ = join_reader(err, wait);
                 return Err(RunError::Timeout {
                     cmd: name.to_string(),
                     after: timeout,
@@ -354,6 +369,38 @@ mod tests {
             (s.name.as_str(), s.count, s.timeouts, s.failures),
             ("sh", 1, 1, 1)
         );
+    }
+
+    #[test]
+    fn timeout_kills_the_whole_process_group() {
+        let r = Runner::new();
+        let dir = tempfile::tempdir().unwrap();
+        let pidfile = dir.path().join("pid");
+        let script = format!("sleep 30 & echo $! > {}; wait", pidfile.display());
+        let opts = RunOpts {
+            timeout: Some(Duration::from_millis(150)),
+            ..RunOpts::default()
+        };
+        assert!(matches!(
+            sh(&r, &script, opts),
+            Err(RunError::Timeout { .. })
+        ));
+        let pid: i32 = std::fs::read_to_string(&pidfile)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        let mut dead = false;
+        for _ in 0..50 {
+            if rustix::process::Pid::from_raw(pid)
+                .is_none_or(|p| rustix::process::test_kill_process(p).is_err())
+            {
+                dead = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(dead, "grandchild {pid} survived the timeout");
     }
 
     #[test]

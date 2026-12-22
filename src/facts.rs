@@ -4,7 +4,9 @@
 //! Everything here is plain file work: no git process is started (F-6).
 use crate::history::clean;
 use indexmap::IndexMap;
+use rustix::fs::{FlockOperation, flock};
 use serde::{Deserialize, Serialize};
+use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 
 /// How long a touched file is kept after its last update (spec F-5).
@@ -259,11 +261,29 @@ fn read_session_file(path: &Path) -> Option<SessionFile> {
     (!s.session_id.is_empty()).then_some(s)
 }
 
+/// One report mutates two files for a session; serialize reports from
+/// separate hook processes with an OS lock on a hidden sidecar file.
+fn lock_session(dir: &Path, id: &str) -> Result<File, String> {
+    let path = dir.join(format!(".lock-{id}"));
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&path)
+        .map_err(|e| format!("open lock {}: {e}", path.display()))?;
+    flock(&file, FlockOperation::LockExclusive)
+        .map_err(|e| format!("lock {}: {e}", path.display()))?;
+    Ok(file)
+}
+
 /// Applies one report to the facts in `dir` (spec F-3 … F-7, F-10).
 pub fn apply_report(dir: &Path, r: &Report, now: i64) -> Result<(), String> {
     let state = r.validate()?;
     std::fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
-    let file = dir.join(str_or_empty(&r.session_id));
+    let id = str_or_empty(&r.session_id);
+    let _lock = lock_session(dir, &id)?;
+    let file = dir.join(&id);
     let session = build_session(r, state, read_session_file(&file).as_ref(), now);
     if state == State::Ended {
         match std::fs::remove_file(&file) {
@@ -887,6 +907,48 @@ mod tests {
         assert!(!dir.join("s1").exists());
         // Ending a session that has no file is fine too.
         apply_report(&dir, &r, 300).unwrap();
+    }
+
+    #[test]
+    fn concurrent_reports_do_not_lose_touched_paths() {
+        let Some(t) = non_temp_dir() else { return };
+        let root = t.path().canonicalize().unwrap();
+        let dir = root.join("state");
+        let own = root.join("own");
+        std::fs::create_dir_all(&own).unwrap();
+        std::fs::write(own.join(".git"), "gitdir: elsewhere").unwrap();
+        let mut threads = Vec::new();
+        for i in 0..8 {
+            let wt = root.join(format!("wt{i}"));
+            std::fs::create_dir_all(&wt).unwrap();
+            std::fs::write(wt.join(".git"), "gitdir: elsewhere").unwrap();
+            let edited = wt.join("f.txt").to_string_lossy().into_owned();
+            let report = Report {
+                session_id: Some("s1".into()),
+                state: Some("working".into()),
+                cwd: Some(own.to_string_lossy().into_owned()),
+                edited: vec![edited],
+                ..Default::default()
+            };
+            threads.push((dir.clone(), report));
+        }
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(8));
+        let handles: Vec<_> = threads
+            .into_iter()
+            .map(|(dir, report)| {
+                let barrier = barrier.clone();
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    apply_report(&dir, &report, 100).unwrap();
+                })
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+        let got = read_touched_at(&dir, 100);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].paths.len(), 8, "{:?}", got[0].paths);
     }
 
     #[test]

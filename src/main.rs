@@ -44,7 +44,11 @@ enum Command {
     /// Stop the server.
     Stop,
     /// Say whether a server runs.
-    Status,
+    Status {
+        /// Machine-readable status: socket, build, tools and folders.
+        #[arg(long)]
+        json: bool,
+    },
     /// Bridge stdin/stdout to the server's socket (for SSH).
     Connect,
     /// Process stats from the server.
@@ -141,7 +145,7 @@ fn main() {
             server::cmd_serve()
         }
         Some(Command::Stop) => server::cmd_stop(),
-        Some(Command::Status) => server::cmd_status(),
+        Some(Command::Status { json }) => server::cmd_status(json),
         Some(Command::Connect) => server::cmd_connect(),
         Some(Command::Stats) => server::cmd_stats(),
         Some(Command::Report) => facts::cmd_report(&stdin()),

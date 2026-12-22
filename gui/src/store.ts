@@ -1125,11 +1125,15 @@ export class Controller {
         groups.set(key, g);
       });
       let n = 0;
+      const msgs: string[] = [];
       for (const g of groups.values()) {
-        const a = await this.call({ method: "cleanup_run", params: { session: g.session, worktrees: g.worktrees, close_session: o.close && !!g.session && g.canClose } });
-        if (a !== undefined) n += g.worktrees.length;
+        const a = await this.call<{ removed?: number; message?: string }>({ method: "cleanup_run", params: { session: g.session, worktrees: g.worktrees, close_session: o.close && !!g.session && g.canClose } });
+        if (a !== undefined) {
+          n += typeof a.removed === "number" ? a.removed : 0;
+          if (a.message) msgs.push(a.message);
+        }
       }
-      this.say("cleaned up " + n + " landed worktree" + (n === 1 ? "" : "s"), n ? "ok" : "err");
+      this.say(msgs.length ? msgs.join(" · ") : "cleaned up " + n + " landed worktree" + (n === 1 ? "" : "s"), n ? "ok" : "err");
       void this.refetch();
       return;
     }
